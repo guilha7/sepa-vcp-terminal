@@ -2,9 +2,10 @@
   "last_macro_regime": "RISK_OFF",
   "triggered_price_alerts": {},
   "notified_breakouts": {
-    "NVDA": "2026-11-30"
+    "NVDA": "2026-11-30",
+    "NEAR-USD": "2026-12-01"
   },
-  "last_run_utc": "2026-12-01T04:32:04.293884+00:00",
+  "last_run_utc": "2026-12-01T14:36:23.124991+00:00",
   "notified_events": {
     "IBD_DIST": "2026-12-01",
     "IBD_FTD": "2026-11-30"
