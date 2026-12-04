@@ -13,6 +13,7 @@ from app.database import Database, db as default_db
 from app.services.cloud_backup import cloud_backup_service
 from app.services.macro_rotation import compute_macro_and_rotation
 from app.services.market_data import (
+    get_batch_ohlcv,
     get_eurusd_rate,
     get_fundamentals_and_earnings,
     get_ohlcv,
@@ -1474,12 +1475,12 @@ class AutonomousBotTraderService:
                 vals.extend([now_ts, now_ts])
             conn.execute(f"UPDATE bot_config SET {', '.join(cols)} WHERE id = 1", vals)
 
-        # 3. Get latest SEPA/VCP scan results & pre-filter eligible breakout candidates
+        # 3. Get latest SEPA/VCP scan results & live-refresh near-pivot Stage 2 candidates (-4% .. +4.5%)
         scan_scope = asset_type if asset_type in ("stock", "crypto") else None
         scan = run_sepa_vcp_scan(asset_type=scan_scope, force_refresh=False)
         candidates = scan.get("opportunities") or []
 
-        eligible_candidates: list[dict[str, Any]] = []
+        near_pivot_candidates: list[dict[str, Any]] = []
         for cand in candidates:
             c_type = cand.get("asset_type") or "stock"
             if asset_type and c_type != asset_type:
@@ -1493,10 +1494,47 @@ class AutonomousBotTraderService:
                 continue
             if float(cand.get("score") or 0) < float(cfg["min_vcp_score"]):
                 continue
-            dist = float(vcp.get("distance_to_pivot_pct") if vcp.get("distance_to_pivot_pct") is not None else -99)
-            if dist < -0.2:
+            if not (vcp.get("detected") or vcp.get("breakout_signal") or int(vcp.get("contraction_count") or 0) >= 2):
                 continue
-            eligible_candidates.append(cand)
+            pivot = float(vcp.get("pivot_price") or (cand.get("trade_plan") or {}).get("entry_pivot") or 0.0)
+            if pivot <= 0:
+                continue
+            cached_dist = float(vcp.get("distance_to_pivot_pct") if vcp.get("distance_to_pivot_pct") is not None else -99)
+            if -4.0 <= cached_dist <= 4.5:
+                near_pivot_candidates.append(cand)
+
+        # Cap batch live refresh to top 25 highest-scoring near-pivot setups (rate-limit friendly)
+        near_pivot_candidates.sort(key=lambda x: float(x.get("score") or 0), reverse=True)
+        near_pivot_candidates = near_pivot_candidates[:25]
+
+        fresh_ohlcv_map: dict[str, pd.DataFrame] = {}
+        eligible_candidates: list[dict[str, Any]] = []
+
+        if near_pivot_candidates:
+            batch_tickers = [str(c["ticker"]).upper() for c in near_pivot_candidates]
+            live_dfs, _, _ = get_batch_ohlcv(batch_tickers, period="3mo", force_refresh=True)
+
+            for cand in near_pivot_candidates:
+                tk = str(cand["ticker"]).upper()
+                vcp = dict(cand.get("vcp") or {})
+                pivot = float(vcp.get("pivot_price") or (cand.get("trade_plan") or {}).get("entry_pivot") or 0.0)
+                df_live = live_dfs.get(tk)
+
+                if df_live is not None and not df_live.empty:
+                    fresh_ohlcv_map[tk] = df_live
+                    live_price = float(df_live["close"].iloc[-1])
+                    live_dist = round(((live_price - pivot) / pivot) * 100.0, 2)
+                    updated_cand = {
+                        **cand,
+                        "price": live_price,
+                        "vcp": {**vcp, "distance_to_pivot_pct": live_dist},
+                    }
+                else:
+                    live_dist = float(vcp.get("distance_to_pivot_pct") if vcp.get("distance_to_pivot_pct") is not None else -99)
+                    updated_cand = cand
+
+                if live_dist >= 0.0:
+                    eligible_candidates.append(updated_cand)
 
         # 4. Run 2-Phase Priority Ranking & Diversification Engine (zero alphabetical bias!)
         rank_res = self.rank_and_execute_candidates(
@@ -1504,11 +1542,13 @@ class AutonomousBotTraderService:
             macro_light={},
             fx_rate_eurusd=fx_rate,
             macro_overview=macro,
+            ohlcv_map=fresh_ohlcv_map,
         )
 
         return {
             "status": "ok",
             "monitor": mon,
+            "live_checked": len(near_pivot_candidates),
             "opened": rank_res["opened"],
             "rejected": rank_res["rejected"],
             "qualified_count": rank_res["qualified_count"],

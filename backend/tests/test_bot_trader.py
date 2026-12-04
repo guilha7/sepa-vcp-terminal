@@ -556,6 +556,62 @@ def test_run_trading_cycle_never_blocks_on_red_macro(tmp_path, monkeypatch):
     assert r_cycle["status"] == "ok"
 
 
+def test_run_trading_cycle_live_refreshes_near_pivot_candidate_and_catches_intraday_breakout(tmp_path, monkeypatch):
+    """
+    A candidate sitting -2.5% BELOW its pivot in the 6h cached scanner MUST be live-refreshed
+    during the 15-min cycle and bought immediately once live price crosses above the pivot with >= 1.5x volume.
+    """
+    bot, notifier = _make_bot(tmp_path)
+
+    # Cached scan shows SOL-USD coiled at 97.5 (-2.5% below pivot 100.0)
+    coiled_cand = _make_candidate("SOL-USD", asset_type="crypto", price=97.5, pivot=100.0, last_low=96.0, score=84.0)
+    assert coiled_cand["vcp"]["distance_to_pivot_pct"] == -2.5
+
+    # Fresh live OHLCV bar shows SOL-USD breaking out RIGHT NOW at 101.2 with 2.4x volume!
+    dates = pd.date_range("2026-01-01", periods=60, freq="D")
+    vols = [1_000_000.0] * 59 + [2_400_000.0]
+    closes = [97.0] * 59 + [101.2]
+    live_df = pd.DataFrame(
+        {
+            "date": [d.strftime("%Y-%m-%d") for d in dates],
+            "open": [97.0] * 59 + [99.8],
+            "high": [98.0] * 59 + [101.5],
+            "low": [96.0] * 59 + [99.5],
+            "close": closes,
+            "volume": vols,
+        }
+    )
+
+    batch_calls = []
+
+    def _fake_batch(tickers, period="3mo", force_refresh=False, **kwargs):
+        batch_calls.append((list(tickers), period, force_refresh))
+        return {"SOL-USD": live_df}, {"SOL-USD": "ccxt"}, []
+
+    monkeypatch.setattr(
+        "app.services.bot_trader.compute_macro_and_rotation",
+        lambda force_refresh=False: {"us_rotation": {"sectors": []}, "crypto_rotation": {"sectors": []}},
+    )
+    monkeypatch.setattr("app.services.bot_trader.get_eurusd_rate", lambda force_refresh=False: (1.0, []))
+    monkeypatch.setattr(
+        "app.services.bot_trader.run_sepa_vcp_scan",
+        lambda asset_type=None, force_refresh=False: {"opportunities": [coiled_cand]},
+    )
+    monkeypatch.setattr("app.services.bot_trader.get_batch_ohlcv", _fake_batch)
+    monkeypatch.setattr("app.services.bot_trader.get_asset_news", lambda *a, **k: _clean_news())
+
+    res = bot.run_trading_cycle(asset_type="crypto", respect_market_hours=False, force_when_paused=True)
+    assert res["status"] == "ok"
+    assert res["live_checked"] == 1
+    assert len(batch_calls) == 1
+    assert batch_calls[0] == (["SOL-USD"], "3mo", True)
+    assert len(res["opened"]) == 1
+    assert res["opened"][0]["ticker"] == "SOL-USD"
+    # Executed at live breakout price (101.2 * 1.0015 slippage), NOT stale cached 97.5!
+    assert res["opened"][0]["entry_price"] == pytest.approx(101.2 * 1.0015, rel=1e-4)
+    assert any(n["category"] == "BOT_BUY" and n["ticker"] == "SOL-USD" for n in notifier.dispatched)
+
+
 # ------------------------------------------------------------------
 # 8. 2-Phase Priority Ranking (No Alphabetical Bias) & Concentration Limits
 # ------------------------------------------------------------------
