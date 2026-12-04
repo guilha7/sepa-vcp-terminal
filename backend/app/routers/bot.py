@@ -18,7 +18,6 @@ class BotConfigUpdateRequest(BaseModel):
     cooldown_days: Optional[int] = Field(default=None, ge=0, le=30)
     min_vcp_score: Optional[float] = Field(default=None, ge=40.0, le=95.0)
     max_positions: Optional[int] = Field(default=None, ge=1, le=15)
-    allow_red_macro_test_mode: Optional[bool] = None
     max_positions_per_sector: Optional[int] = Field(default=None, ge=1, le=7)
     max_crypto_positions: Optional[int] = Field(default=None, ge=1, le=7)
 
@@ -52,7 +51,6 @@ def update_bot_config(payload: BotConfigUpdateRequest):
         "config": {
             **cfg,
             "enabled": bool(cfg["enabled"]),
-            "allow_red_macro_test_mode": bool(cfg.get("allow_red_macro_test_mode", 0)),
         },
         "dashboard": bot_trader_service.get_dashboard(),
     }

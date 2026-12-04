@@ -44,19 +44,6 @@ const DECISION_BADGE_MAP = {
   SYSTEM: { label: 'SISTEMA', cls: 'bg-slate-500/15 text-slate-300 border-slate-500/35' },
 }
 
-const MACRO_BADGE_MAP = {
-  VERDE: { label: 'VERDE', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' },
-  AMARELO: { label: 'AMARELO', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
-  VERMELHO: { label: 'VERMELHO', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35' },
-}
-
-function getMacroBadge(regime) {
-  const key = String(regime || '').toUpperCase()
-  if (key === 'VERDE' || key === 'RISK_ON') return MACRO_BADGE_MAP.VERDE
-  if (key === 'VERMELHO' || key === 'RISK_OFF') return MACRO_BADGE_MAP.VERMELHO
-  return MACRO_BADGE_MAP.AMARELO
-}
-
 function formatDurationPt(hours) {
   const h = Number(hours || 0)
   if (h < 1) return `${Math.max(1, Math.round(h * 60))} min`
@@ -250,10 +237,6 @@ function SnapshotModal({ trade, onClose, onOpenXRay }) {
                 <span className="text-white font-semibold">{snap.sector || trade.sector || 'Outro'}</span>
               </div>
               <div>
-                <span className="text-slate-400">Macro: </span>
-                <span className="text-white font-semibold">{trade.macro_regime || snap.macro_regime || '—'}</span>
-              </div>
-              <div>
                 <span className="text-slate-400">RS Rating: </span>
                 <span className="text-white font-semibold">
                   {snap.rs_rating ?? '—'}{snap.rs_new_high ? ' (RS NH ★)' : ''}
@@ -329,7 +312,6 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
   const [maxStopPct, setMaxStopPct] = useState('7.0')
   const [cooldownDays, setCooldownDays] = useState('5')
   const [minVcpScore, setMinVcpScore] = useState('65')
-  const [allowRedTestMode, setAllowRedTestMode] = useState(false)
   const [maxPerSector, setMaxPerSector] = useState('2')
   const [maxCryptoPos, setMaxCryptoPos] = useState('3')
 
@@ -346,7 +328,6 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
     setMaxStopPct(String(cfg.max_stop_pct ?? 7.0))
     setCooldownDays(String(cfg.cooldown_days ?? 5))
     setMinVcpScore(String(cfg.min_vcp_score ?? 65))
-    setAllowRedTestMode(Boolean(cfg.allow_red_macro_test_mode))
     setMaxPerSector(String(cfg.max_positions_per_sector ?? 2))
     setMaxCryptoPos(String(cfg.max_crypto_positions ?? 3))
   }, [])
@@ -403,37 +384,9 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
       setDashboard(res.dashboard)
       const openedN = res.result?.opened?.length || 0
       const rejN = res.result?.rejected || 0
-      const modeTag = res.result?.red_test_mode ? ' [Modo Teste VERMELHO 1/4]' : ''
-      const statusTxt =
-        res.result?.status === 'risk_off_blocked'
-          ? 'Ciclo concluído: Semáforo Macro Vermelho (Risk-Off) bloqueou novas compras.'
-          : `Ciclo concluído${modeTag}: ${openedN} nova(s) posição(ões) aberta(s), ${rejN} oportunidade(s) rejeitada(s).`
+      const statusTxt = `Ciclo concluído: ${openedN} nova(s) posição(ões) aberta(s), ${rejN} oportunidade(s) rejeitada(s).`
       setFeedback({ type: openedN > 0 ? 'success' : 'warning', text: statusTxt })
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message })
-    } finally {
-      setBusyAction('')
-    }
-  }
-
-  const handleToggleRedTestMode = async () => {
-    if (!isAdmin || busyAction) return
-    const nextVal = !allowRedTestMode
-    setAllowRedTestMode(nextVal)
-    setBusyAction('red-toggle')
-    setFeedback(null)
-    try {
-      const res = await api.updateBotConfig({ allow_red_macro_test_mode: nextVal })
-      setDashboard(res.dashboard)
-      syncFormFromConfig(res.dashboard.config)
-      setFeedback({
-        type: nextVal ? 'warning' : 'success',
-        text: nextVal
-          ? 'Modo Teste Vermelho ATIVADO e guardado: o Bot pode abrir posições reduzidas (1/4) mesmo em Semáforo Vermelho.'
-          : 'Modo Teste Vermelho DESATIVADO: o Semáforo Vermelho volta a bloquear novas compras.',
-      })
-    } catch (err) {
-      setAllowRedTestMode(!nextVal)
       setFeedback({ type: 'error', text: err.message })
     } finally {
       setBusyAction('')
@@ -452,7 +405,6 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
         max_stop_pct: Number(maxStopPct),
         cooldown_days: Number(cooldownDays),
         min_vcp_score: Number(minVcpScore),
-        allow_red_macro_test_mode: Boolean(allowRedTestMode),
         max_positions_per_sector: Number(maxPerSector),
         max_crypto_positions: Number(maxCryptoPos),
       })
@@ -580,17 +532,9 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                     <span className={`w-2 h-2 rounded-full ${botEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
                     {botEnabled ? 'BOT ATIVO' : 'BOT PAUSADO'}
                   </span>
-                  {Boolean(cfg.allow_red_macro_test_mode) && (
-                    <span
-                      title="Modo Teste ativo: permite compras reduzidas (1/4) mesmo com Semáforo Vermelho"
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/15 text-rose-200 border border-rose-500/40"
-                    >
-                      MODO TESTE VERMELHO (1/4)
-                    </span>
-                  )}
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Execução 100% automática estilo Minervini SEPA/VCP • Semáforo Macro • Stop Técnico Real ≤ {cfg.max_stop_pct ?? 7}% • Parcial 2R + Trailing {cfg.trailing_ma_mode || 'EMA10'}
+                  Execução 100% automática estilo Minervini SEPA/VCP • Ranking 0–100 • Stop Técnico Real ≤ {cfg.max_stop_pct ?? 7}% • Parcial 2R + Trailing {cfg.trailing_ma_mode || 'EMA10'}
                 </p>
               </div>
             </div>
@@ -726,36 +670,6 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
         {/* Collapsible Settings Drawer */}
         {settingsOpen && (
           <form onSubmit={handleSaveSettings} className="pt-3 border-t border-terminal-border space-y-3">
-            {/* Red Macro Test Mode Toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-terminal-panel/90 border border-terminal-border">
-              <div>
-                <div className="text-xs font-semibold text-white">
-                  Permitir compras em Semáforo Vermelho (Modo Teste)
-                </div>
-                <p className="text-[11px] text-slate-400">
-                  Quando ativo, em ambiente <strong>VERMELHO</strong> o bot abre posições reduzidas a <strong>1/4 (~3,5%)</strong> (igual ao Amarelo) e grava o regime no histórico para comparação.
-                </p>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={allowRedTestMode}
-                disabled={!isAdmin || Boolean(busyAction)}
-                onClick={handleToggleRedTestMode}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition disabled:opacity-50 ${
-                  allowRedTestMode
-                    ? 'bg-rose-500/80 border-rose-400'
-                    : 'bg-slate-700/80 border-terminal-border'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
-                    allowRedTestMode ? 'translate-x-6' : 'translate-x-1'
-                  }`}
-                />
-              </button>
-            </div>
-
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 items-end">
               <div>
                 <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
@@ -1009,48 +923,14 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
           </div>
           <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
             <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
-              Verde: 1/7 (~14,2%)
-            </span>
-            <span className="px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-300">
-              Amarelo: 1/4 (~3,5%)
-            </span>
-            <span className="px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300">
-              {cfg.allow_red_macro_test_mode ? 'Vermelho: 1/4 (Modo Teste)' : 'Vermelho: Bloqueio'}
+              Alocação: 1/{metrics.max_positions ?? 7} (~14,2%)
             </span>
             <span className="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-200">
-              Máx. {cfg.max_positions_per_sector ?? 2}/Setor • {cfg.max_crypto_positions ?? 3} Cripto
+              Stop Real ≤ {cfg.max_stop_pct ?? 7}% • Máx. {cfg.max_positions_per_sector ?? 2}/Setor • {cfg.max_crypto_positions ?? 3} Cripto
             </span>
           </div>
         </div>
         <EquityCurveChart points={equityCurve} />
-
-        {/* Performance Comparison by Macro Regime */}
-        {metrics.performance_by_macro && (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-terminal-border/70">
-            {['VERDE', 'AMARELO', 'VERMELHO'].map((reg) => {
-              const st = metrics.performance_by_macro[reg] || { trades: 0, wins: 0, win_rate_pct: 0, net_pnl_eur: 0, avg_r: 0 }
-              const badge = MACRO_BADGE_MAP[reg]
-              const pnlVal = Number(st.net_pnl_eur || 0)
-              return (
-                <div key={reg} className="px-3 py-2 rounded-xl bg-terminal-panel/70 border border-terminal-border/80 flex items-center justify-between gap-2 text-xs">
-                  <div className="space-y-0.5">
-                    <span className={`inline-block px-2 py-0.5 rounded border text-[10px] font-mono font-bold ${badge.cls}`}>
-                      {reg}
-                    </span>
-                    <div className="text-[10px] font-mono text-slate-400">
-                      {st.trades} trade(s) • WR {Number(st.win_rate_pct).toFixed(0)}% • {Number(st.avg_r) >= 0 ? '+' : ''}
-                      {Number(st.avg_r).toFixed(2)}R
-                    </div>
-                  </div>
-                  <div className={`font-mono font-bold text-sm ${pnlVal >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                    {pnlVal >= 0 ? '+' : ''}
-                    {pnlVal.toFixed(2)}€
-                  </div>
-                </div>
-              )
-            })}
-          </div>
-        )}
       </section>
 
       {/* Open Positions Table */}
@@ -1110,9 +990,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                             Rank {Number(pos.priority_score || 0).toFixed(0)}
                           </span>
                           <span>•</span>
-                          <span className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${getMacroBadge(pos.macro_regime).cls}`}>
-                            {getMacroBadge(pos.macro_regime).label}
-                          </span>
+                          <span>{Number(pos.allocated_eur || 0).toFixed(2)}€</span>
                         </div>
                       </td>
 
@@ -1278,8 +1156,8 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                         <td className="py-2.5 px-3">
                           <div className="flex items-center gap-1.5">
                             <span className="font-mono font-bold text-white">{tr.ticker}</span>
-                            <span className={`px-1.5 py-0.2 rounded border text-[9px] font-mono font-bold ${getMacroBadge(tr.macro_regime).cls}`}>
-                              {getMacroBadge(tr.macro_regime).label}
+                            <span className="text-[10px] text-slate-500 font-mono">
+                              {tr.asset_type === 'crypto' ? 'Cripto' : 'Ação'}
                             </span>
                           </div>
                           <div className="text-[10px] text-slate-500 font-mono">
@@ -1341,7 +1219,6 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                   <tr className="border-b border-terminal-border text-[10px] font-mono uppercase text-slate-400">
                     <th className="py-2 pr-3">Hora</th>
                     <th className="py-2 px-3">Ativo</th>
-                    <th className="py-2 px-3">Macro</th>
                     <th className="py-2 px-3">Preço / Pivô</th>
                     <th className="py-2 px-3">Stop Real %</th>
                     <th className="py-2 px-3">Score</th>
@@ -1365,9 +1242,6 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                         ) : (
                           item.ticker
                         )}
-                      </td>
-                      <td className="py-2.5 px-3 font-mono text-[11px] text-slate-300 whitespace-nowrap">
-                        {item.macro_regime || '—'}
                       </td>
                       <td className="py-2.5 px-3 font-mono text-[11px] text-slate-300 whitespace-nowrap">
                         {item.price ? formatPrice(item.price) : '—'}

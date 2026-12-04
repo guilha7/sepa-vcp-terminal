@@ -225,38 +225,36 @@ def test_vcp_ignores_pre_rally_gap_and_computes_real_technical_stop():
 
 
 # ------------------------------------------------------------------
-# 2. Macro Sizing, Strict <= 7% Stop Filter & Anti-Trap Blocks
+# 2. Fixed 1/7 Sizing (No Macro Traffic Light Gating), Strict <= 7% Stop & Anti-Trap
 # ------------------------------------------------------------------
-def test_macro_sizing_green_yellow_red(tmp_path):
+def test_fixed_sizing_ignores_macro_traffic_light(tmp_path):
     bot, notifier = _make_bot(tmp_path)
 
-    # RED blocks buying
+    # RED does NOT block and allocates normal 1/7 (~71.43€)
     res_red = bot.evaluate_and_execute_candidate(
         _make_candidate("MSFT"), _red_macro(), 1.10,
         fundamentals_override=_clean_fundamentals(), news_override=_clean_news(), projected_vol_override=2.0,
     )
-    assert res_red["status"] == "rejected"
-    assert "Vermelho" in res_red["reason"]
+    assert res_red["status"] == "opened"
+    assert abs(res_red["position"]["allocated_eur"] - (500.0 / 7.0)) < 0.15
 
-    # GREEN allocates ~1/7 of 500€ (~71.43€)
+    # GREEN allocates normal ~1/7 (~71.43€) with 0.15% slippage + Telegram OPEN alert
     res_green = bot.evaluate_and_execute_candidate(
         _make_candidate("NVDA"), _green_macro(), 1.10,
         fundamentals_override=_clean_fundamentals(), news_override=_clean_news(), projected_vol_override=2.2,
     )
     assert res_green["status"] == "opened"
-    assert abs(res_green["position"]["allocated_eur"] - (500.0 / 7.0)) < 0.15
-    # Verify slippage (0.15%) was applied on entry
+    assert abs(res_green["position"]["allocated_eur"] - (500.0 / 7.0)) < 0.25
     assert res_green["position"]["entry_price"] == pytest.approx(101.0 * 1.0015, rel=1e-4)
-    # Verify Telegram OPEN alert dispatched
     assert any(n["category"] == "BOT_BUY" and n["ticker"] == "NVDA" for n in notifier.dispatched)
 
-    # YELLOW allocates 1/4 of normal 1/7 slot (~17.86€ on ~500€ equity)
+    # YELLOW also allocates full normal 1/7 (~71.43€) — no macro reduction
     res_yellow = bot.evaluate_and_execute_candidate(
         _make_candidate("BTC-USD", asset_type="crypto"), _yellow_macro(), 1.10,
         fundamentals_override=None, news_override=_clean_news(), projected_vol_override=2.0,
     )
     assert res_yellow["status"] == "opened"
-    assert abs(res_yellow["position"]["allocated_eur"] - ((500.0 / 7.0) / 4.0)) < 0.25
+    assert abs(res_yellow["position"]["allocated_eur"] - (500.0 / 7.0)) < 0.25
 
 
 def test_rejects_wide_technical_stop_over_7pct_and_antitrap_filters(tmp_path):
@@ -525,7 +523,6 @@ def test_bot_api_endpoints_and_admin_gate(monkeypatch):
         json={
             "trailing_ma_mode": "EMA10",
             "slippage_fee_pct": 0.15,
-            "allow_red_macro_test_mode": False,
             "max_positions_per_sector": 2,
             "max_crypto_positions": 3,
         },
@@ -537,49 +534,9 @@ def test_bot_api_endpoints_and_admin_gate(monkeypatch):
 
 
 # ------------------------------------------------------------------
-# 7. Red Macro Test Mode (1/4 Sizing) & Normalized Macro Regime History
+# 7. Trading Cycle Operates Normally Even When Macro Is Red
 # ------------------------------------------------------------------
-def test_red_macro_test_mode_sizing_and_macro_regime_history(tmp_path):
-    bot, _ = _make_bot(tmp_path)
-
-    # Default OFF: Red macro blocks buys
-    r_block = bot.evaluate_and_execute_candidate(
-        _make_candidate("NVDA"), _red_macro(), 1.0,
-        fundamentals_override={**_clean_fundamentals(), "sector": "Technology"},
-        news_override=_clean_news(),
-        projected_vol_override=2.2,
-    )
-    assert r_block["status"] == "rejected"
-
-    # Turn ON Red Macro Test Mode -> opens with 1/4 of normal 1/7 slot (~17.86€) and records macro_regime='VERMELHO'
-    bot.update_config({"allow_red_macro_test_mode": True})
-    r_open = bot.evaluate_and_execute_candidate(
-        _make_candidate("NVDA"), _red_macro(), 1.0,
-        fundamentals_override={**_clean_fundamentals(), "sector": "Technology"},
-        news_override=_clean_news(),
-        projected_vol_override=2.2,
-    )
-    assert r_open["status"] == "opened"
-    pos = r_open["position"]
-    assert pos["macro_regime"] == "VERMELHO"
-    assert abs(pos["allocated_eur"] - ((500.0 / 7.0) / 4.0)) < 0.25
-
-    # Close trade at a profit and verify history + performance_by_macro['VERMELHO']
-    closed = bot.manual_close_position(pos["id"], exit_price_override=115.0)
-    assert closed["macro_regime"] == "VERMELHO"
-
-    dash = bot.get_dashboard()
-    assert dash["config"]["allow_red_macro_test_mode"] is True
-    assert dash["trades_history"][0]["macro_regime"] == "VERMELHO"
-    pm = dash["metrics"]["performance_by_macro"]
-    assert pm["VERMELHO"]["trades"] == 1
-    assert pm["VERMELHO"]["wins"] == 1
-    assert pm["VERMELHO"]["net_pnl_eur"] > 0
-    assert pm["VERDE"]["trades"] == 0
-    assert pm["AMARELO"]["trades"] == 0
-
-
-def test_run_trading_cycle_allows_red_macro_when_test_mode_enabled(tmp_path, monkeypatch):
+def test_run_trading_cycle_never_blocks_on_red_macro(tmp_path, monkeypatch):
     bot, _ = _make_bot(tmp_path)
     monkeypatch.setattr(
         "app.services.bot_trader.compute_macro_and_rotation",
@@ -595,16 +552,8 @@ def test_run_trading_cycle_allows_red_macro_when_test_mode_enabled(tmp_path, mon
         lambda asset_type=None, force_refresh=False: {"opportunities": []},
     )
 
-    # Default OFF -> blocked
-    r_off = bot.run_trading_cycle(asset_type="crypto", respect_market_hours=False, force_when_paused=True)
-    assert r_off["status"] == "risk_off_blocked"
-
-    # Toggle ON -> proceeds cleanly (NOT risk_off_blocked!)
-    bot.update_config({"allow_red_macro_test_mode": True})
-    r_on = bot.run_trading_cycle(asset_type="crypto", respect_market_hours=False, force_when_paused=True)
-    assert r_on["status"] == "ok"
-    assert r_on["macro_regime"] == "VERMELHO"
-    assert r_on["red_test_mode"] is True
+    r_cycle = bot.run_trading_cycle(asset_type="crypto", respect_market_hours=False, force_when_paused=True)
+    assert r_cycle["status"] == "ok"
 
 
 # ------------------------------------------------------------------

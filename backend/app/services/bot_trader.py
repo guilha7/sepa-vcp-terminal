@@ -497,24 +497,15 @@ class AutonomousBotTraderService:
     # ------------------------------------------------------------------
     # Sizing, Qualification, Priority Ranking & Diversification Engine
     # ------------------------------------------------------------------
-    def _allocation_for_macro(
+    def _allocation_for_position(
         self,
         equity_eur: float,
         cash_eur: float,
         max_positions: int,
-        macro_color: str,
-        allow_red_test_mode: bool = False,
     ) -> float:
+        """Fixed 1/N allocation (~14.2% for 7 positions), completely independent of macro traffic light."""
         base_slot = equity_eur / max(max_positions, 1)
-        if macro_color == "green":
-            target = base_slot
-        elif macro_color == "yellow":
-            target = base_slot / 4.0  # 1/4 of normal slot in Caution regime
-        elif macro_color == "red" and allow_red_test_mode:
-            target = base_slot / 4.0  # Red Test Mode: same reduced 1/4 slot as Yellow
-        else:
-            return 0.0
-        return round(min(target, cash_eur), 2)
+        return round(min(base_slot, cash_eur), 2)
 
     def _qualify_candidate(
         self,
@@ -534,9 +525,7 @@ class AutonomousBotTraderService:
         """
         ticker = str(candidate["ticker"]).upper()
         asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
-        macro_color = (macro_light.get("color") or "yellow").lower()
-        macro_regime = normalize_macro_regime(macro_light)
-        allow_red_test = bool(cfg.get("allow_red_macro_test_mode"))
+        macro_regime = ""
         vcp = candidate.get("vcp") or {}
         tt = candidate.get("trend_template") or {}
         plan = candidate.get("trade_plan") or {}
@@ -559,13 +548,7 @@ class AutonomousBotTraderService:
                 self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, plan.get("technical_stop_pct"), score)
                 return {"status": "rejected", "ticker": ticker, "reason": reason}
 
-        # 1. Macro Traffic Light Red Check (unless Test Mode toggle is active!)
-        if macro_color == "red" and not allow_red_test:
-            reason = "Semáforo Macro Vermelho (Risk-Off): novas compras bloqueadas."
-            self._log_rejection_dedup(ticker, asset_type, reason, macro_regime, raw_price, pivot, plan.get("technical_stop_pct"), score)
-            return {"status": "rejected", "ticker": ticker, "reason": reason}
-
-        # 2. Trend Template & VCP Quality
+        # 1. Trend Template & VCP Quality
         if not tt.get("passed"):
             return {"status": "skipped", "ticker": ticker, "reason": f"Fora de Stage 2 ({tt.get('passed_count', 0)}/8)."}
 
@@ -666,8 +649,6 @@ class AutonomousBotTraderService:
             "ticker": ticker,
             "asset_type": asset_type,
             "candidate": candidate,
-            "macro_light": macro_light,
-            "macro_color": macro_color,
             "macro_regime": macro_regime,
             "vcp": vcp,
             "tt": tt,
@@ -704,9 +685,7 @@ class AutonomousBotTraderService:
         """
         ticker = q["ticker"]
         asset_type = q["asset_type"]
-        macro_light = q["macro_light"]
-        macro_color = q["macro_color"]
-        macro_regime = q["macro_regime"]
+        macro_regime = q.get("macro_regime") or ""
         vcp = q["vcp"]
         score = q["score"]
         raw_price = q["raw_price"]
@@ -726,7 +705,6 @@ class AutonomousBotTraderService:
         priority_breakdown = q["priority_breakdown"]
 
         slip = float(cfg["slippage_fee_pct"]) / 100.0
-        allow_red_test = bool(cfg.get("allow_red_macro_test_mode"))
         max_pos = int(cfg["max_positions"])
         max_per_sector = int(cfg.get("max_positions_per_sector") or 2)
         max_crypto = int(cfg.get("max_crypto_positions") or 3)
@@ -772,9 +750,7 @@ class AutonomousBotTraderService:
             if sector != "Outro" and open_same_sector >= max_per_sector:
                 return _reject_limit(f"Limite máximo de {max_per_sector} posições no setor {sector} atingido.")
 
-            alloc_eur = self._allocation_for_macro(
-                equity_eur, cash_eur, max_pos, macro_color, allow_red_test_mode=allow_red_test
-            )
+            alloc_eur = self._allocation_for_position(equity_eur, cash_eur, max_pos)
             if alloc_eur < 5.0:
                 reason = f"Saldo disponível insuficiente ({cash_eur:.2f}€) para abrir posição."
                 self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, real_risk_pct, score)
@@ -790,12 +766,11 @@ class AutonomousBotTraderService:
             initial_risk_eur = round((quantity * risk_per_unit) / fx, 2)
 
             contr_str = " → ".join(f"-{c:.1f}%" for c in (vcp.get("contractions_pct") or []))
-            red_note = " [Modo Teste Vermelho 1/4]" if macro_color == "red" else ""
             entry_reason = (
                 f"Breakout VCP acima de {_fmt_px(pivot)} (+{dist_pct:.1f}%) com volume {proj_vol_val:.2f}x"
                 + (f" ({contr_str})" if contr_str else "")
                 + f". Stop técnico real em {_fmt_px(real_stop_price)} (-{real_risk_pct:.2f}%)."
-                + f" Ranking {priority_score:.1f}/100 ({sector}).{red_note}"
+                + f" Ranking {priority_score:.1f}/100 ({sector})."
             )
 
             snapshot = {
@@ -813,10 +788,6 @@ class AutonomousBotTraderService:
                 "projected_volume_ratio": proj_vol_val,
                 "rs_rating": q["rs_rating"],
                 "rs_new_high": q["rs_new_high"],
-                "macro_regime": macro_regime,
-                "macro_label": macro_light.get("label"),
-                "macro_color": macro_color,
-                "red_test_mode_used": bool(macro_color == "red" and allow_red_test),
                 "news_sentiment": sent,
                 "top_headlines": [it.get("title") for it in ((news or {}).get("items") or [])[:3]],
                 "earnings_next_date": (fund or {}).get("next_earnings_date"),
@@ -877,19 +848,13 @@ class AutonomousBotTraderService:
 
         # Dispatch Telegram alert OUTSIDE DB lock
         mkt_label = "Cripto" if asset_type == "crypto" else "Ação"
-        sizing_txt = (
-            "1/7 normal"
-            if macro_color == "green"
-            else ("1/4 Modo Teste" if macro_color == "red" else "1/4 cautela")
-        )
-        macro_txt = f"{macro_regime} ({sizing_txt})"
         tg_msg = (
             f"Mercado: {mkt_label} ({currency}) | Setor: {sector}\n"
             f"Entrada (c/ {cfg['slippage_fee_pct']}% slippage): {_fmt_px(effective_entry)} {currency}\n"
-            f"Valor Alocado: {alloc_eur:.2f}€ ({quantity:.4f} un.)\n"
+            f"Valor Alocado: {alloc_eur:.2f}€ ({quantity:.4f} un. | 1/{max_pos})\n"
             f"Stop Técnico: {_fmt_px(real_stop_price)} (-{real_risk_pct:.2f}% | risco -{initial_risk_eur:.2f}€)\n"
             f"Alvo Parcial 2R (50%): {_fmt_px(target_2r)}\n"
-            f"Priority Score: {priority_score:.1f}/100 | Score VCP: {score:.1f}/100 | Macro: {macro_txt}\n"
+            f"Priority Score: {priority_score:.1f}/100 | Score VCP: {score:.1f}/100\n"
             f"Motivo: {entry_reason}"
         )
         self.notifier.dispatch(
@@ -1390,7 +1355,7 @@ class AutonomousBotTraderService:
                 net_pnl_eur, net_pnl_pct, total_fees, r_mult,
                 exit_type, exit_reason, duration_h,
                 float(pos["vcp_score"] or 0.0), float(pos.get("priority_score") or 0.0),
-                str(pos.get("sector") or "Outro"), normalize_macro_regime(raw_regime=pos.get("macro_regime")),
+                str(pos.get("sector") or "Outro"), str(pos.get("macro_regime") or ""),
                 pos["entry_reason"], pos["entry_snapshot_json"],
                 float(pos["opened_at"]), now_ts,
             ),
@@ -1490,9 +1455,8 @@ class AutonomousBotTraderService:
             now_utc=now_dt,
         )
 
-        # 2. Fetch macro environment + EUR/USD FX
+        # 2. Fetch sector rotation + EUR/USD FX (traffic light disabled in Bot Trader)
         macro = compute_macro_and_rotation(force_refresh=False)
-        macro_light = macro.get("macro_traffic_light") or {"color": "yellow", "regime": "CAUTELA", "label": "Cautela"}
         fx_rate, _ = get_eurusd_rate(force_refresh=False)
 
         now_ts = time.time()
@@ -1509,18 +1473,6 @@ class AutonomousBotTraderService:
                 cols.extend(["last_stock_cycle_at = ?", "last_crypto_cycle_at = ?"])
                 vals.extend([now_ts, now_ts])
             conn.execute(f"UPDATE bot_config SET {', '.join(cols)} WHERE id = 1", vals)
-
-        macro_color = (macro_light.get("color") or "yellow").lower()
-        macro_regime = normalize_macro_regime(macro_light)
-        allow_red_test = bool(cfg.get("allow_red_macro_test_mode"))
-
-        if macro_color == "red" and not allow_red_test:
-            self._log_rejection_dedup(
-                "MACRO", asset_type or "stock",
-                "Semáforo Macro Vermelho (Risk-Off): novas compras suspensas automaticamente.",
-                macro_regime="VERMELHO",
-            )
-            return {"status": "risk_off_blocked", "macro_regime": "VERMELHO", "monitor": mon, "opened": [], "rejected": 1}
 
         # 3. Get latest SEPA/VCP scan results & pre-filter eligible breakout candidates
         scan_scope = asset_type if asset_type in ("stock", "crypto") else None
@@ -1549,15 +1501,13 @@ class AutonomousBotTraderService:
         # 4. Run 2-Phase Priority Ranking & Diversification Engine (zero alphabetical bias!)
         rank_res = self.rank_and_execute_candidates(
             candidates=eligible_candidates,
-            macro_light=macro_light,
+            macro_light={},
             fx_rate_eurusd=fx_rate,
             macro_overview=macro,
         )
 
         return {
             "status": "ok",
-            "macro_regime": macro_regime,
-            "red_test_mode": bool(macro_color == "red" and allow_red_test),
             "monitor": mon,
             "opened": rank_res["opened"],
             "rejected": rank_res["rejected"],
@@ -1642,35 +1592,13 @@ class AutonomousBotTraderService:
                 }
             )
 
+        decision_rows = [d for d in decision_rows if d.get("ticker") != "MACRO"]
         rejected_logs = [d for d in decision_rows if d["decision"] == "REJECTED"]
-
-        # Performance breakdown by Macro Regime ('VERDE', 'AMARELO', 'VERMELHO')
-        perf_by_macro: dict[str, dict[str, Any]] = {}
-        for reg_key in ("VERDE", "AMARELO", "VERMELHO"):
-            reg_trades = [
-                t for t in history_rows if normalize_macro_regime(raw_regime=t.get("macro_regime")) == reg_key
-            ]
-            reg_wins = [t for t in reg_trades if float(t["net_pnl_eur"]) > 0]
-            reg_pnl = round(sum(float(t["net_pnl_eur"]) for t in reg_trades), 2)
-            reg_avg_r = (
-                round(sum(float(t.get("r_multiple") or 0.0) for t in reg_trades) / len(reg_trades), 2)
-                if reg_trades
-                else 0.0
-            )
-            perf_by_macro[reg_key] = {
-                "trades": len(reg_trades),
-                "wins": len(reg_wins),
-                "losses": len(reg_trades) - len(reg_wins),
-                "win_rate_pct": round((len(reg_wins) / len(reg_trades)) * 100.0, 1) if reg_trades else 0.0,
-                "net_pnl_eur": reg_pnl,
-                "avg_r": reg_avg_r,
-            }
 
         return {
             "config": {
                 **cfg,
                 "enabled": bool(cfg["enabled"]),
-                "allow_red_macro_test_mode": bool(cfg.get("allow_red_macro_test_mode", 0)),
                 "max_positions_per_sector": int(cfg.get("max_positions_per_sector") or 2),
                 "max_crypto_positions": int(cfg.get("max_crypto_positions") or 3),
                 "us_market_open_now": is_us_stock_market_hours_lisbon(),
@@ -1690,7 +1618,6 @@ class AutonomousBotTraderService:
                 "closed_trades_count": len(history_rows),
                 "wins": len(wins),
                 "losses": len(losses),
-                "performance_by_macro": perf_by_macro,
             },
             "equity_curve": eq_points,
             "open_positions": open_rows,
