@@ -259,6 +259,8 @@ export const api = {
   closeBotPosition: (positionId) =>
     request(`/bot/positions/${positionId}/close`, { method: 'POST' }),
   testBotTelegram: () => request('/bot/test-telegram', { method: 'POST' }),
+  syncCloudBackupNow: () => request('/bot/backup/sync', { method: 'POST' }),
+  restoreCloudBackupNow: () => request('/bot/backup/restore', { method: 'POST' }),
 
   // Alerts & External Notifications (Telegram / Discord + Price Alerts)
   getAlertsOverview: (limit = 40) => request(`/alerts?limit=${limit}`),

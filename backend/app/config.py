@@ -35,6 +35,12 @@ class Settings(BaseSettings):
     # Optional global site password (leave empty so friends enter with just their name)
     app_access_password: str = ""
 
+    # Zero-cost Cloud Persistence between Render Free deploys (isolated GitHub orphan branch)
+    github_backup_token: str = ""
+    github_backup_repo: str = "guilha7/sepa-vcp-terminal"
+    github_backup_branch: str = "state-backup"
+    github_backup_path: str = "state_backup.json"
+
     # Cache TTLs (seconds)
     cache_ttl_prices: int = 600        # 10 min
     cache_ttl_news: int = 900          # 15 min

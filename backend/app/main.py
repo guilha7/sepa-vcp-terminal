@@ -15,6 +15,7 @@ from app.database import db
 from app.models import HealthResponse
 from app.routers import alerts, bot, macro, portfolio, scanner, settings as settings_router, vision, xray
 from app.services.ai_service import detect_active_ai_provider
+from app.services.cloud_backup import cloud_backup_service
 from app.services.notifications import notification_service
 from app.services.scheduler import start_scheduler, stop_scheduler
 from app.services.settings_service import load_persisted_settings
@@ -66,10 +67,12 @@ def _is_admin_authorized(request: Request) -> bool:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_schema()
+    cloud_backup_service.restore_on_startup()
     load_persisted_settings()
     start_scheduler()
     yield
     stop_scheduler()
+    cloud_backup_service.flush_pending_sync()
 
 
 app = FastAPI(
@@ -113,6 +116,8 @@ ADMIN_PROTECTED_EXACT = {
     ("POST", "/api/bot/reset"),
     ("POST", "/api/bot/run-cycle"),
     ("POST", "/api/bot/test-telegram"),
+    ("POST", "/api/bot/backup/sync"),
+    ("POST", "/api/bot/backup/restore"),
 }
 
 

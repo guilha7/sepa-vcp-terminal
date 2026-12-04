@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 
 from app.database import Database, db as default_db
+from app.services.cloud_backup import cloud_backup_service
 from app.services.macro_rotation import compute_macro_and_rotation
 from app.services.market_data import (
     get_eurusd_rate,
@@ -154,6 +155,8 @@ class AutonomousBotTraderService:
                         decision="SYSTEM",
                         reason=f"Estado do Bot alterado para {state_txt}.",
                     )
+            if self.db is default_db:
+                cloud_backup_service.schedule_sync("bot_config")
         return self.get_config()
 
     def reset_portfolio(self, initial_capital_eur: float = 500.0) -> dict[str, Any]:
@@ -190,6 +193,8 @@ class AutonomousBotTraderService:
                 decision="SYSTEM",
                 reason=f"Carteira reiniciada com {cap:.2f}€ de capital fictício.",
             )
+        if self.db is default_db:
+            cloud_backup_service.schedule_sync("bot_reset")
         return self.get_dashboard()
 
     def _insert_log(
@@ -578,6 +583,8 @@ class AutonomousBotTraderService:
             ticker=ticker,
             persist_alert=True,
         )
+        if self.db is default_db:
+            cloud_backup_service.schedule_sync(f"bot_buy_{ticker}")
         return {"status": "opened", "position": pos_dict}
 
     # ------------------------------------------------------------------
@@ -888,6 +895,9 @@ class AutonomousBotTraderService:
         for n_item in pending_telegram:
             self.notifier.dispatch(**n_item, persist_alert=True)
 
+        if (partials_done or closed_done) and self.db is default_db:
+            cloud_backup_service.schedule_sync("bot_exit")
+
         return {
             "checked": len(snapshots),
             "partials": partials_done,
@@ -1022,6 +1032,8 @@ class AutonomousBotTraderService:
             self._record_daily_equity(conn)
 
         self.notifier.dispatch(**tg_payload, persist_alert=True)
+        if self.db is default_db:
+            cloud_backup_service.schedule_sync(f"bot_manual_close_{closed_rec['ticker']}")
         return closed_rec
 
     # ------------------------------------------------------------------
@@ -1235,6 +1247,7 @@ class AutonomousBotTraderService:
             "decision_log": decision_rows,
             "rejected_opportunities": rejected_logs,
             "telegram_status": self.notifier.get_channel_status(),
+            "cloud_backup": cloud_backup_service.get_status(),
         }
 
 

@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.services.bot_trader import bot_trader_service
+from app.services.cloud_backup import cloud_backup_service
 from app.services.notifications import notification_service
 
 router = APIRouter(prefix="/api/bot", tags=["Bot Trader Autónomo"])
@@ -143,5 +144,56 @@ def test_bot_telegram():
             "Mensagem de teste enviada para o Telegram com sucesso!"
             if sent.get("telegram")
             else f"Falha no envio Telegram: {', '.join(sent.get('errors') or ['erro desconhecido'])}"
+        ),
+    }
+
+
+@router.post("/backup/sync")
+def trigger_cloud_backup_sync():
+    if not cloud_backup_service.is_configured():
+        return {
+            "status": "not_configured",
+            "cloud_backup": cloud_backup_service.get_status(),
+            "message": (
+                "Persistência Cloud não configurada. Define GITHUB_BACKUP_TOKEN nas Environment Variables do Render "
+                "(Fine-Grained PAT com permissão Contents: Read & Write)."
+            ),
+        }
+    res = cloud_backup_service.sync_to_cloud(reason="manual_ui", force=True)
+    return {
+        "status": res.get("status", "error"),
+        "result": res,
+        "cloud_backup": cloud_backup_service.get_status(),
+        "dashboard": bot_trader_service.get_dashboard(),
+        "message": (
+            f"Backup cloud guardado na branch '{cloud_backup_service.branch}' com sucesso!"
+            if res.get("status") == "ok"
+            else f"Falha no backup cloud: {res.get('error', 'erro desconhecido')}"
+        ),
+    }
+
+
+@router.post("/backup/restore")
+def trigger_cloud_backup_restore():
+    if not cloud_backup_service.is_configured():
+        return {
+            "status": "not_configured",
+            "cloud_backup": cloud_backup_service.get_status(),
+            "message": "Persistência Cloud não configurada (GITHUB_BACKUP_TOKEN em falta).",
+        }
+    res = cloud_backup_service.restore_from_cloud(force=True)
+    return {
+        "status": res.get("status", "error"),
+        "result": res,
+        "cloud_backup": cloud_backup_service.get_status(),
+        "dashboard": bot_trader_service.get_dashboard(),
+        "message": (
+            "Estado restaurado a partir do backup cloud com sucesso!"
+            if res.get("restored")
+            else (
+                "Nenhum backup cloud encontrado ainda na branch de backup."
+                if res.get("status") == "empty_remote"
+                else f"Falha no restauro cloud: {res.get('error', 'erro desconhecido')}"
+            )
         ),
     }

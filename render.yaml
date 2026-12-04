@@ -24,3 +24,9 @@ services:
         sync: false
       - key: DISCORD_WEBHOOK_URL
         sync: false
+      - key: GITHUB_BACKUP_REPO
+        value: guilha7/sepa-vcp-terminal
+      - key: GITHUB_BACKUP_BRANCH
+        value: state-backup
+      - key: GITHUB_BACKUP_TOKEN
+        sync: false

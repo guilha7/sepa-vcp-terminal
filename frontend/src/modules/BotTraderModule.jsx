@@ -6,6 +6,8 @@ import {
   Bot,
   CheckCircle2,
   Clock,
+  Cloud,
+  CloudOff,
   ExternalLink,
   Eye,
   Lock,
@@ -452,6 +454,24 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
     }
   }
 
+  const handleSyncCloudBackup = async () => {
+    if (!isAdmin) return
+    setBusyAction('backup')
+    setFeedback(null)
+    try {
+      const res = await api.syncCloudBackupNow()
+      if (res.dashboard) setDashboard(res.dashboard)
+      setFeedback({
+        type: res.status === 'ok' ? 'success' : res.status === 'not_configured' ? 'warning' : 'error',
+        text: res.message,
+      })
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message })
+    } finally {
+      setBusyAction('')
+    }
+  }
+
   if (loading && !dashboard) {
     return (
       <div className="p-8 rounded-2xl border border-terminal-border bg-terminal-card text-center text-xs text-slate-400">
@@ -468,6 +488,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
   const rejectedList = dashboard?.rejected_opportunities || []
   const decisionLog = dashboard?.decision_log || []
   const tgStatus = dashboard?.telegram_status || {}
+  const cloudBackup = dashboard?.cloud_backup || {}
   const botEnabled = Boolean(cfg.enabled)
 
   return (
@@ -519,6 +540,28 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                 }`}
               >
                 {cfg.us_market_open_now ? 'Bolsa EUA Aberta (14:30–21:00 PT)' : 'Bolsa EUA Fechada • Cripto 24/7'}
+              </span>
+              <span>•</span>
+              <span
+                title={
+                  cloudBackup.configured
+                    ? `Persistência Cloud ativa (${cloudBackup.repo} @ ${cloudBackup.branch})${
+                        cloudBackup.last_error ? ` • Último erro: ${cloudBackup.last_error}` : ''
+                      }`
+                    : 'Define GITHUB_BACKUP_TOKEN no Render para guardar dados automaticamente entre deploys'
+                }
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] ${
+                  cloudBackup.configured
+                    ? cloudBackup.last_error
+                      ? 'bg-rose-500/10 border-rose-500/35 text-rose-300'
+                      : 'bg-cyan-500/10 border-cyan-500/35 text-cyan-300'
+                    : 'bg-slate-800/70 border-terminal-border text-slate-400'
+                }`}
+              >
+                {cloudBackup.configured ? <Cloud className="w-3 h-3" /> : <CloudOff className="w-3 h-3" />}
+                {cloudBackup.configured
+                  ? `Backup Cloud: ON${cloudBackup.last_backup_at ? ` (${formatTimestamp(cloudBackup.last_backup_at)})` : ''}`
+                  : 'Backup Cloud: OFF'}
               </span>
             </div>
           </div>
@@ -697,7 +740,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="submit"
                 disabled={!isAdmin || Boolean(busyAction)}
@@ -718,7 +761,21 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 transition disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
-                {busyAction === 'telegram' ? '...' : 'Testar Telegram'}
+                {busyAction === 'telegram' ? '...' : 'Telegram'}
+              </button>
+              <button
+                type="button"
+                onClick={handleSyncCloudBackup}
+                disabled={!isAdmin || Boolean(busyAction)}
+                title={
+                  cloudBackup.configured
+                    ? `Guardar snapshot SQLite agora em ${cloudBackup.repo} (${cloudBackup.branch})`
+                    : 'Define GITHUB_BACKUP_TOKEN nas variáveis do Render'
+                }
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 transition disabled:opacity-50"
+              >
+                <Cloud className="w-3.5 h-3.5" />
+                {busyAction === 'backup' ? '...' : 'Backup'}
               </button>
             </div>
           </form>

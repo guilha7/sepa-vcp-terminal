@@ -7,6 +7,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from app.config import settings
 from app.database import db
 from app.services.bot_trader import bot_trader_service
+from app.services.cloud_backup import cloud_backup_service
 from app.services.macro_rotation import compute_macro_and_rotation
 from app.services.notifications import notification_service
 from app.services.paper_trading import paper_trading_service
@@ -110,6 +111,13 @@ def _job_bot_monitor_positions() -> None:
         logger.warning("[Bot Scheduler] Falha na monitorização de posições do Bot: %s", exc)
 
 
+def _job_cloud_backup_sync() -> None:
+    try:
+        cloud_backup_service.sync_to_cloud(reason="periodic_15m", force=False)
+    except Exception as exc:
+        logger.warning("[CloudBackup] Falha na sincronização periódica: %s", exc)
+
+
 def start_scheduler() -> None:
     global _scheduler
     if not settings.scheduler_enabled:
@@ -163,6 +171,15 @@ def start_scheduler() -> None:
         "interval",
         minutes=5,
         id="bot_monitor_positions",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    _scheduler.add_job(
+        _job_cloud_backup_sync,
+        "interval",
+        minutes=15,
+        id="cloud_backup_sync",
         replace_existing=True,
         max_instances=1,
         coalesce=True,

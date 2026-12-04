@@ -7,6 +7,7 @@ from app.models import (
     PaperPositionJournalUpdate,
     PositionCalcRequest,
 )
+from app.services.cloud_backup import cloud_backup_service
 from app.services.market_data import get_eurusd_rate
 from app.services.paper_trading import calculate_position, paper_trading_service
 
@@ -54,6 +55,7 @@ def create_paper_position(
 ):
     try:
         pos = paper_trading_service.open_position(payload, owner_name=_resolve_owner(x_user_name))
+        cloud_backup_service.schedule_sync("paper_open")
         return {"status": "opened", "position": pos}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -66,6 +68,7 @@ def move_paper_position_breakeven(
 ):
     try:
         pos = paper_trading_service.move_stop_to_breakeven(position_id, owner_name=_resolve_owner(x_user_name))
+        cloud_backup_service.schedule_sync("paper_breakeven")
         return {"status": "breakeven", "position": pos}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -79,6 +82,7 @@ def update_paper_position_journal(
 ):
     try:
         pos = paper_trading_service.update_journal(position_id, payload, owner_name=_resolve_owner(x_user_name))
+        cloud_backup_service.schedule_sync("paper_journal")
         return {"status": "updated", "position": pos}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -98,6 +102,7 @@ def close_paper_position(
             journal_lesson=payload.journal_lesson,
             owner_name=_resolve_owner(x_user_name),
         )
+        cloud_backup_service.schedule_sync("paper_close")
         return {"status": "closed", "position": pos}
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -111,6 +116,7 @@ def delete_paper_position(
     ok = paper_trading_service.delete_position(position_id, owner_name=_resolve_owner(x_user_name))
     if not ok:
         raise HTTPException(status_code=404, detail=f"Posição #{position_id} não encontrada.")
+    cloud_backup_service.schedule_sync("paper_delete")
     return {"status": "deleted", "id": position_id}
 
 

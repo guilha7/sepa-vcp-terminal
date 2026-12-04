@@ -51,4 +51,19 @@ Para evitar que o plano Free do Render adormeça ao fim de 15 minutos sem visita
    - **Interval:** `5 minutes`
 3. Guarda! Assim o site responde rápido 24/7.
 
-> **Nota sobre SQLite no Render Free:** as variáveis de ambiente (`ADMIN_PASSWORD`, `TELEGRAM_*`, `GEMINI_API_KEY`) são permanentes, mas o disco local do plano Free reinicia quando fazes novos deploys. Para alertas 24/7 garantidos mesmo durante reinícios, mantém o **GitHub Actions** ([ALERTAS_CLOUD_GRATIS.md](file:///c:/Users/guilh/Desktop/bot%20trading/ALERTAS_CLOUD_GRATIS.md)) ativo em paralelo.
+---
+
+## Passo 4 — Persistência Automática Entre Deploys (100% Grátis via GitHub)
+
+Como o disco local do Render Free reinicia em cada deploy, o terminal suporta **backup e restauro automático em SQLite** para uma branch isolada (`state-backup`) do teu próprio repositório GitHub (nunca mexe na `main`, nunca dispara redeploys e exclui sempre tokens/senhas):
+
+1. No GitHub, abre **Settings → Developer settings → Personal access tokens → Fine-grained tokens** e clica em **Generate new token**.
+2. Configura:
+   - **Token name:** `sepa-render-backup`
+   - **Repository access:** *Only select repositories* → escolhe `sepa-vcp-terminal`
+   - **Permissions → Repository permissions → Contents:** **Read and write**
+3. Clica em **Generate token** e copia o token gerado (`github_pat_...`).
+4. No **Render** → teu serviço → **Environment → Environment Variables**, adiciona:
+   - `GITHUB_BACKUP_TOKEN` = *(cola o token `github_pat_...`)*
+   - *(Opcional se mudares o nome do repo)* `GITHUB_BACKUP_REPO` = `guilha7/sepa-vcp-terminal`
+5. Clica em **Save Changes**. Assim que o serviço reiniciar, na aba **06 · Bot Trader** aparecerá **`Backup Cloud: ON`** — todas as posições do Bot, histórico, curva de capital de 500 €, Paper Trading dos amigos e alertas passam a sobreviver automaticamente a todos os deploys!
