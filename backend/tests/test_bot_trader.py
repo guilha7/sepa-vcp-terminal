@@ -579,6 +579,34 @@ def test_red_macro_test_mode_sizing_and_macro_regime_history(tmp_path):
     assert pm["AMARELO"]["trades"] == 0
 
 
+def test_run_trading_cycle_allows_red_macro_when_test_mode_enabled(tmp_path, monkeypatch):
+    bot, _ = _make_bot(tmp_path)
+    monkeypatch.setattr(
+        "app.services.bot_trader.compute_macro_and_rotation",
+        lambda force_refresh=False: {
+            "macro_traffic_light": _red_macro(),
+            "us_rotation": {"sectors": []},
+            "crypto_rotation": {"sectors": []},
+        },
+    )
+    monkeypatch.setattr("app.services.bot_trader.get_eurusd_rate", lambda force_refresh=False: (1.0, []))
+    monkeypatch.setattr(
+        "app.services.bot_trader.run_sepa_vcp_scan",
+        lambda asset_type=None, force_refresh=False: {"opportunities": []},
+    )
+
+    # Default OFF -> blocked
+    r_off = bot.run_trading_cycle(asset_type="crypto", respect_market_hours=False, force_when_paused=True)
+    assert r_off["status"] == "risk_off_blocked"
+
+    # Toggle ON -> proceeds cleanly (NOT risk_off_blocked!)
+    bot.update_config({"allow_red_macro_test_mode": True})
+    r_on = bot.run_trading_cycle(asset_type="crypto", respect_market_hours=False, force_when_paused=True)
+    assert r_on["status"] == "ok"
+    assert r_on["macro_regime"] == "VERMELHO"
+    assert r_on["red_test_mode"] is True
+
+
 # ------------------------------------------------------------------
 # 8. 2-Phase Priority Ranking (No Alphabetical Bias) & Concentration Limits
 # ------------------------------------------------------------------

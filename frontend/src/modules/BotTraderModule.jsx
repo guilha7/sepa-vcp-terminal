@@ -357,7 +357,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
       try {
         const res = await api.getBotDashboard()
         setDashboard(res)
-        syncFormFromConfig(res.config)
+        if (!silent) syncFormFromConfig(res.config)
       } catch (err) {
         setFeedback({ type: 'error', text: err.message || 'Erro ao carregar Bot Trader.' })
       } finally {
@@ -403,12 +403,37 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
       setDashboard(res.dashboard)
       const openedN = res.result?.opened?.length || 0
       const rejN = res.result?.rejected || 0
+      const modeTag = res.result?.red_test_mode ? ' [Modo Teste VERMELHO 1/4]' : ''
       const statusTxt =
         res.result?.status === 'risk_off_blocked'
           ? 'Ciclo concluído: Semáforo Macro Vermelho (Risk-Off) bloqueou novas compras.'
-          : `Ciclo concluído: ${openedN} nova(s) posição(ões) aberta(s), ${rejN} oportunidade(s) rejeitada(s).`
+          : `Ciclo concluído${modeTag}: ${openedN} nova(s) posição(ões) aberta(s), ${rejN} oportunidade(s) rejeitada(s).`
       setFeedback({ type: openedN > 0 ? 'success' : 'warning', text: statusTxt })
     } catch (err) {
+      setFeedback({ type: 'error', text: err.message })
+    } finally {
+      setBusyAction('')
+    }
+  }
+
+  const handleToggleRedTestMode = async () => {
+    if (!isAdmin || busyAction) return
+    const nextVal = !allowRedTestMode
+    setAllowRedTestMode(nextVal)
+    setBusyAction('red-toggle')
+    setFeedback(null)
+    try {
+      const res = await api.updateBotConfig({ allow_red_macro_test_mode: nextVal })
+      setDashboard(res.dashboard)
+      syncFormFromConfig(res.dashboard.config)
+      setFeedback({
+        type: nextVal ? 'warning' : 'success',
+        text: nextVal
+          ? 'Modo Teste Vermelho ATIVADO e guardado: o Bot pode abrir posições reduzidas (1/4) mesmo em Semáforo Vermelho.'
+          : 'Modo Teste Vermelho DESATIVADO: o Semáforo Vermelho volta a bloquear novas compras.',
+      })
+    } catch (err) {
+      setAllowRedTestMode(!nextVal)
       setFeedback({ type: 'error', text: err.message })
     } finally {
       setBusyAction('')
@@ -715,8 +740,8 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                 type="button"
                 role="switch"
                 aria-checked={allowRedTestMode}
-                disabled={!isAdmin}
-                onClick={() => setAllowRedTestMode((prev) => !prev)}
+                disabled={!isAdmin || Boolean(busyAction)}
+                onClick={handleToggleRedTestMode}
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition disabled:opacity-50 ${
                   allowRedTestMode
                     ? 'bg-rose-500/80 border-rose-400'
