@@ -140,6 +140,9 @@ class Database:
                     trailing_ma_mode TEXT NOT NULL DEFAULT 'EMA10',
                     cooldown_days INTEGER NOT NULL DEFAULT 5,
                     min_vcp_score REAL NOT NULL DEFAULT 65.0,
+                    allow_red_macro_test_mode INTEGER NOT NULL DEFAULT 0,
+                    max_positions_per_sector INTEGER NOT NULL DEFAULT 2,
+                    max_crypto_positions INTEGER NOT NULL DEFAULT 3,
                     last_cycle_at REAL,
                     last_stock_cycle_at REAL,
                     last_crypto_cycle_at REAL,
@@ -176,7 +179,9 @@ class Database:
                     unrealized_pnl_eur REAL NOT NULL DEFAULT 0.0,
                     unrealized_pnl_pct REAL NOT NULL DEFAULT 0.0,
                     vcp_score REAL NOT NULL DEFAULT 0.0,
-                    macro_regime TEXT NOT NULL DEFAULT 'RISK_ON',
+                    priority_score REAL NOT NULL DEFAULT 0.0,
+                    sector TEXT NOT NULL DEFAULT 'Outro',
+                    macro_regime TEXT NOT NULL DEFAULT 'VERDE',
                     entry_reason TEXT NOT NULL DEFAULT '',
                     entry_snapshot_json TEXT NOT NULL DEFAULT '{}',
                     opened_at REAL NOT NULL,
@@ -207,6 +212,8 @@ class Database:
                     exit_reason TEXT NOT NULL DEFAULT '',
                     duration_hours REAL NOT NULL DEFAULT 0.0,
                     vcp_score REAL NOT NULL DEFAULT 0.0,
+                    priority_score REAL NOT NULL DEFAULT 0.0,
+                    sector TEXT NOT NULL DEFAULT 'Outro',
                     macro_regime TEXT NOT NULL DEFAULT '',
                     entry_reason TEXT NOT NULL DEFAULT '',
                     entry_snapshot_json TEXT NOT NULL DEFAULT '{}',
@@ -256,6 +263,25 @@ class Database:
                 """,
                 (now_seed,),
             )
+
+            # Safe incremental migrations for Bot Trader tables (Red Test Mode, Sector & Priority Score)
+            bot_cfg_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bot_config)").fetchall()}
+            for col_name, col_def in [
+                ("allow_red_macro_test_mode", "INTEGER NOT NULL DEFAULT 0"),
+                ("max_positions_per_sector", "INTEGER NOT NULL DEFAULT 2"),
+                ("max_crypto_positions", "INTEGER NOT NULL DEFAULT 3"),
+            ]:
+                if col_name not in bot_cfg_cols:
+                    conn.execute(f"ALTER TABLE bot_config ADD COLUMN {col_name} {col_def}")
+
+            for tbl_name in ("bot_positions", "bot_trades_history"):
+                t_cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({tbl_name})").fetchall()}
+                for col_name, col_def in [
+                    ("sector", "TEXT NOT NULL DEFAULT 'Outro'"),
+                    ("priority_score", "REAL NOT NULL DEFAULT 0.0"),
+                ]:
+                    if col_name not in t_cols:
+                        conn.execute(f"ALTER TABLE {tbl_name} ADD COLUMN {col_name} {col_def}")
 
             # Safe incremental migrations for paper_positions (FX, auto 2R/BE, trailing, journal)
             existing_cols = {

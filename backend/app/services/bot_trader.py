@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from app.config import CRYPTO_SECTORS
 from app.database import Database, db as default_db
 from app.services.cloud_backup import cloud_backup_service
 from app.services.macro_rotation import compute_macro_and_rotation
@@ -26,6 +27,170 @@ logger = logging.getLogger(__name__)
 
 LISBON_TZ = ZoneInfo("Europe/Lisbon")
 EU_SUFFIXES = (".LS", ".DE", ".PA", ".AS", ".MC", ".MI", ".L", ".SW", ".ST")
+
+YF_SECTOR_TO_PT: dict[str, str] = {
+    "technology": "Tecnologia",
+    "information technology": "Tecnologia",
+    "tecnologia": "Tecnologia",
+    "financial services": "Financeiro",
+    "financials": "Financeiro",
+    "financial": "Financeiro",
+    "financeiro": "Financeiro",
+    "healthcare": "Saúde",
+    "health care": "Saúde",
+    "saúde": "Saúde",
+    "saude": "Saúde",
+    "energy": "Energia",
+    "energia": "Energia",
+    "consumer cyclical": "Consumo Discricionário",
+    "consumer discretionary": "Consumo Discricionário",
+    "consumo discricionário": "Consumo Discricionário",
+    "consumo discricionario": "Consumo Discricionário",
+    "consumer defensive": "Consumo Básico",
+    "consumer staples": "Consumo Básico",
+    "consumo básico": "Consumo Básico",
+    "consumo basico": "Consumo Básico",
+    "industrials": "Indústria",
+    "industrial": "Indústria",
+    "indústria": "Indústria",
+    "industria": "Indústria",
+    "basic materials": "Materiais",
+    "materials": "Materiais",
+    "materiais": "Materiais",
+    "utilities": "Utilities",
+    "real estate": "Imobiliário",
+    "imobiliário": "Imobiliário",
+    "imobiliario": "Imobiliário",
+    "communication services": "Comunicações",
+    "communications": "Comunicações",
+    "comunicações": "Comunicações",
+    "comunicacoes": "Comunicações",
+}
+
+CRYPTO_TICKER_TO_SECTOR: dict[str, str] = {
+    tk.upper(): meta["name"]
+    for meta in CRYPTO_SECTORS.values()
+    for tk in meta["tickers"]
+}
+
+
+def normalize_macro_regime(macro_light: Optional[dict[str, Any]] = None, raw_regime: Optional[str] = None) -> str:
+    """Normalizes macro environment strictly to 'VERDE', 'AMARELO', or 'VERMELHO' for historical comparison."""
+    color = ((macro_light or {}).get("color") or "").strip().lower()
+    if color == "green":
+        return "VERDE"
+    if color == "yellow":
+        return "AMARELO"
+    if color == "red":
+        return "VERMELHO"
+
+    reg = (raw_regime or (macro_light or {}).get("regime") or "").strip().upper()
+    if reg in ("VERDE", "RISK_ON", "GREEN"):
+        return "VERDE"
+    if reg in ("VERMELHO", "RISK_OFF", "RED"):
+        return "VERMELHO"
+    return "AMARELO"
+
+
+def resolve_asset_sector(
+    ticker: str,
+    asset_type: str,
+    fundamentals: Optional[dict[str, Any]] = None,
+    candidate: Optional[dict[str, Any]] = None,
+) -> str:
+    """Resolves a clean Portuguese sector name for diversification and sector-rotation ranking."""
+    tk = (ticker or "").upper()
+    cand_sec = (candidate or {}).get("sector")
+    fund_sec = (fundamentals or {}).get("sector")
+    raw = str(cand_sec or fund_sec or "").strip()
+
+    if asset_type == "crypto":
+        if raw:
+            return raw
+        return CRYPTO_TICKER_TO_SECTOR.get(tk, "Cripto Geral")
+
+    if raw:
+        mapped = YF_SECTOR_TO_PT.get(raw.lower())
+        return mapped or raw
+    return "Outro"
+
+
+def extract_sector_rankings(macro_overview: Optional[dict[str, Any]]) -> tuple[dict[str, int], dict[str, int]]:
+    """Extracts 1-based sector ranks from Module 1 (us_rotation & crypto_rotation)."""
+    us_ranks: dict[str, int] = {}
+    crypto_ranks: dict[str, int] = {}
+    if not isinstance(macro_overview, dict):
+        return us_ranks, crypto_ranks
+
+    us_secs = ((macro_overview.get("us_rotation") or {}).get("sectors") or [])
+    for idx, item in enumerate(us_secs, start=1):
+        name = str(item.get("name") or "").strip()
+        if name:
+            us_ranks[name.lower()] = idx
+        etf = str(item.get("ticker") or "").strip()
+        if etf:
+            us_ranks[etf.lower()] = idx
+
+    cr_secs = ((macro_overview.get("crypto_rotation") or {}).get("sectors") or [])
+    for idx, item in enumerate(cr_secs, start=1):
+        name = str(item.get("name") or "").strip()
+        if name:
+            crypto_ranks[name.lower()] = idx
+        sec_id = str(item.get("id") or "").strip()
+        if sec_id:
+            crypto_ranks[sec_id.lower()] = idx
+
+    return us_ranks, crypto_ranks
+
+
+def compute_priority_score(
+    rs_rating: Optional[float],
+    rs_new_high: bool,
+    real_risk_pct: float,
+    projected_vol_ratio: float,
+    sector_rank: Optional[int],
+    dist_to_pivot_pct: float,
+) -> tuple[float, dict[str, float]]:
+    """
+    Weighted Priority Score (0-100) for ranking all qualified VCP breakout candidates:
+    - 35% Força Relativa (RS Rating + bónus RS New High)
+    - 25% Aperto do Risco Técnico (menor % até ao stop = maior pontuação)
+    - 20% Força do Volume no Breakout (rácio volume projetado / média 50d)
+    - 15% Rotação Setorial (bónus se pertencer ao Top 3 setores líderes do Módulo 1)
+    -  5% Proximidade ao Pivô (mais perto de 0% acima do pivô = melhor)
+    """
+    rs_val = max(0.0, min(float(rs_rating if rs_rating is not None else 50.0), 99.0))
+    rs_pts = (rs_val / 99.0) * 30.0 + (5.0 if rs_new_high else 0.0)
+
+    risk_clamped = max(0.5, min(float(real_risk_pct), 7.5))
+    risk_pts = max(0.0, min(1.0, (7.5 - risk_clamped) / 5.5)) * 25.0
+
+    vol_clamped = max(0.0, float(projected_vol_ratio or 0.0))
+    vol_pts = min(1.0, vol_clamped / 3.5) * 20.0
+
+    if sector_rank == 1:
+        sector_pts = 15.0
+    elif sector_rank == 2:
+        sector_pts = 13.5
+    elif sector_rank == 3:
+        sector_pts = 12.0
+    elif sector_rank is not None and sector_rank <= 5:
+        sector_pts = 5.0
+    else:
+        sector_pts = 0.0
+
+    dist_clamped = max(0.0, min(float(dist_to_pivot_pct), 3.0))
+    pivot_pts = ((3.0 - dist_clamped) / 3.0) * 5.0
+
+    total = round(min(100.0, max(0.0, rs_pts + risk_pts + vol_pts + sector_pts + pivot_pts)), 2)
+    breakdown = {
+        "rs_pts": round(rs_pts, 2),
+        "risk_pts": round(risk_pts, 2),
+        "volume_pts": round(vol_pts, 2),
+        "sector_pts": round(sector_pts, 2),
+        "pivot_pts": round(pivot_pts, 2),
+    }
+    return total, breakdown
 
 
 def is_us_stock_market_hours_lisbon(now_utc: Optional[datetime] = None) -> bool:
@@ -117,12 +282,15 @@ class AutonomousBotTraderService:
             "cooldown_days",
             "min_vcp_score",
             "max_positions",
+            "allow_red_macro_test_mode",
+            "max_positions_per_sector",
+            "max_crypto_positions",
         }
         clean: dict[str, Any] = {}
         for k, v in updates.items():
             if k not in allowed or v is None:
                 continue
-            if k == "enabled":
+            if k in ("enabled", "allow_red_macro_test_mode"):
                 clean[k] = 1 if bool(v) else 0
             elif k == "trailing_ma_mode":
                 mode = str(v).upper()
@@ -139,6 +307,10 @@ class AutonomousBotTraderService:
                 clean[k] = round(min(max(float(v), 40.0), 95.0), 1)
             elif k == "max_positions":
                 clean[k] = max(1, min(int(v), 15))
+            elif k == "max_positions_per_sector":
+                clean[k] = max(1, min(int(v), 7))
+            elif k == "max_crypto_positions":
+                clean[k] = max(1, min(int(v), 7))
 
         if clean:
             clean["updated_at"] = time.time()
@@ -323,37 +495,48 @@ class AutonomousBotTraderService:
         return True, round(rem_days, 1)
 
     # ------------------------------------------------------------------
-    # Sizing & Trade Execution (Buy / Partial 2R / Close)
+    # Sizing, Qualification, Priority Ranking & Diversification Engine
     # ------------------------------------------------------------------
-    def _allocation_for_macro(self, equity_eur: float, cash_eur: float, max_positions: int, macro_color: str) -> float:
+    def _allocation_for_macro(
+        self,
+        equity_eur: float,
+        cash_eur: float,
+        max_positions: int,
+        macro_color: str,
+        allow_red_test_mode: bool = False,
+    ) -> float:
         base_slot = equity_eur / max(max_positions, 1)
         if macro_color == "green":
             target = base_slot
         elif macro_color == "yellow":
             target = base_slot / 4.0  # 1/4 of normal slot in Caution regime
+        elif macro_color == "red" and allow_red_test_mode:
+            target = base_slot / 4.0  # Red Test Mode: same reduced 1/4 slot as Yellow
         else:
             return 0.0
         return round(min(target, cash_eur), 2)
 
-    def evaluate_and_execute_candidate(
+    def _qualify_candidate(
         self,
         candidate: dict[str, Any],
         macro_light: dict[str, Any],
-        fx_rate_eurusd: float,
+        cfg: dict[str, Any],
         ohlcv_df: Optional[pd.DataFrame] = None,
         fundamentals_override: Optional[dict[str, Any]] = None,
         news_override: Optional[dict[str, Any]] = None,
         projected_vol_override: Optional[float] = None,
+        us_sector_ranks: Optional[dict[str, int]] = None,
+        crypto_sector_ranks: Optional[dict[str, int]] = None,
     ) -> dict[str, Any]:
         """
-        Evaluates one SEPA/VCP scanner candidate against ALL Minervini & anti-trap rules.
-        Either opens a realistic simulated trade or logs an exact rejection reason.
+        Phase 1 of execution: evaluates ALL technical, risk & anti-trap filters for a candidate
+        WITHOUT checking slot/sector limits yet, and computes its Priority Score (0-100).
         """
-        cfg = self.get_config()
         ticker = str(candidate["ticker"]).upper()
         asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
         macro_color = (macro_light.get("color") or "yellow").lower()
-        macro_regime = macro_light.get("regime") or "CAUTELA"
+        macro_regime = normalize_macro_regime(macro_light)
+        allow_red_test = bool(cfg.get("allow_red_macro_test_mode"))
         vcp = candidate.get("vcp") or {}
         tt = candidate.get("trend_template") or {}
         plan = candidate.get("trade_plan") or {}
@@ -364,17 +547,11 @@ class AutonomousBotTraderService:
         if raw_price <= 0 or pivot <= 0:
             return {"status": "skipped", "ticker": ticker, "reason": "Sem preço ou pivô válido."}
 
-        # 0. Check already open & max positions & cooldown
+        # 0. Check already open & 5-day post-stop cooldown
         with self.db.connect() as conn:
             exists = conn.execute("SELECT id FROM bot_positions WHERE ticker = ?", (ticker,)).fetchone()
             if exists:
                 return {"status": "skipped", "ticker": ticker, "reason": "Já existe posição aberta."}
-
-            equity_eur, cash_eur, _, open_cnt = self._compute_equity_snapshot(conn)
-            if open_cnt >= int(cfg["max_positions"]):
-                reason = f"Limite máximo de {cfg['max_positions']} posições abertas atingido ({open_cnt}/{cfg['max_positions']})."
-                self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, plan.get("technical_stop_pct"), score)
-                return {"status": "rejected", "ticker": ticker, "reason": reason}
 
             in_cd, rem_days = self._is_in_cooldown(conn, ticker, int(cfg["cooldown_days"]))
             if in_cd:
@@ -382,8 +559,8 @@ class AutonomousBotTraderService:
                 self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, plan.get("technical_stop_pct"), score)
                 return {"status": "rejected", "ticker": ticker, "reason": reason}
 
-        # 1. Macro Traffic Light Red Check
-        if macro_color == "red":
+        # 1. Macro Traffic Light Red Check (unless Test Mode toggle is active!)
+        if macro_color == "red" and not allow_red_test:
             reason = "Semáforo Macro Vermelho (Risk-Off): novas compras bloqueadas."
             self._log_rejection_dedup(ticker, asset_type, reason, macro_regime, raw_price, pivot, plan.get("technical_stop_pct"), score)
             return {"status": "rejected", "ticker": ticker, "reason": reason}
@@ -398,7 +575,7 @@ class AutonomousBotTraderService:
         if not (vcp.get("detected") or vcp.get("breakout_signal") or int(vcp.get("contraction_count") or 0) >= 2):
             return {"status": "skipped", "ticker": ticker, "reason": "Sem estrutura VCP válida."}
 
-        # 3. Breakout Trigger: price > pivot AND not > 3% extended above pivot
+        # 3. Breakout Trigger: price >= pivot AND not > 3% extended above pivot
         dist_pct = round(((raw_price - pivot) / pivot) * 100.0, 2)
         if dist_pct < 0.0:
             return {"status": "skipped", "ticker": ticker, "reason": f"Ainda abaixo do pivô VCP ({dist_pct:+.2f}%)."}
@@ -466,19 +643,138 @@ class AutonomousBotTraderService:
             self._log_rejection_dedup(ticker, asset_type, reason, macro_regime, raw_price, pivot, real_risk_pct, score)
             return {"status": "rejected", "ticker": ticker, "reason": reason}
 
-        # 8. Allocation Sizing (Green = 1/7, Yellow = 1/4 of 1/7)
+        # 8. Sector Resolution + Priority Score (0-100)
+        sector = resolve_asset_sector(ticker, asset_type, fundamentals=fund, candidate=candidate)
+        rank_map = (crypto_sector_ranks if asset_type == "crypto" else us_sector_ranks) or {}
+        sector_rank = rank_map.get(sector.lower())
+
+        rs_block = tt.get("relative_strength") or {}
+        rs_rating = rs_block.get("rs_rating")
+        rs_new_high = bool(rs_block.get("rs_new_high") or rs_block.get("rs_new_high_before_price"))
+
+        priority_score, priority_breakdown = compute_priority_score(
+            rs_rating=rs_rating,
+            rs_new_high=rs_new_high,
+            real_risk_pct=real_risk_pct,
+            projected_vol_ratio=proj_vol_val,
+            sector_rank=sector_rank,
+            dist_to_pivot_pct=dist_pct,
+        )
+
+        return {
+            "status": "qualified",
+            "ticker": ticker,
+            "asset_type": asset_type,
+            "candidate": candidate,
+            "macro_light": macro_light,
+            "macro_color": macro_color,
+            "macro_regime": macro_regime,
+            "vcp": vcp,
+            "tt": tt,
+            "score": score,
+            "raw_price": raw_price,
+            "effective_entry": effective_entry,
+            "pivot": pivot,
+            "dist_pct": dist_pct,
+            "proj_vol_val": proj_vol_val,
+            "last_low": last_low,
+            "real_stop_price": real_stop_price,
+            "real_risk_pct": real_risk_pct,
+            "fund": fund,
+            "news": news,
+            "sent": sent,
+            "sector": sector,
+            "sector_rank": sector_rank,
+            "rs_rating": rs_rating,
+            "rs_new_high": rs_new_high,
+            "priority_score": priority_score,
+            "priority_breakdown": priority_breakdown,
+        }
+
+    def _execute_qualified_candidate(
+        self,
+        q: dict[str, Any],
+        fx_rate_eurusd: float,
+        cfg: dict[str, Any],
+        ranked_mode: bool = False,
+    ) -> dict[str, Any]:
+        """
+        Phase 2/3 of execution: enforces max total positions, max per sector (2), and max crypto (3),
+        then atomically opens the simulated trade with realistic slippage and sends the Telegram alert.
+        """
+        ticker = q["ticker"]
+        asset_type = q["asset_type"]
+        macro_light = q["macro_light"]
+        macro_color = q["macro_color"]
+        macro_regime = q["macro_regime"]
+        vcp = q["vcp"]
+        score = q["score"]
+        raw_price = q["raw_price"]
+        effective_entry = q["effective_entry"]
+        pivot = q["pivot"]
+        dist_pct = q["dist_pct"]
+        proj_vol_val = q["proj_vol_val"]
+        last_low = q["last_low"]
+        real_stop_price = q["real_stop_price"]
+        real_risk_pct = q["real_risk_pct"]
+        fund = q["fund"]
+        news = q["news"]
+        sent = q["sent"]
+        sector = q["sector"]
+        sector_rank = q["sector_rank"]
+        priority_score = q["priority_score"]
+        priority_breakdown = q["priority_breakdown"]
+
+        slip = float(cfg["slippage_fee_pct"]) / 100.0
+        allow_red_test = bool(cfg.get("allow_red_macro_test_mode"))
+        max_pos = int(cfg["max_positions"])
+        max_per_sector = int(cfg.get("max_positions_per_sector") or 2)
+        max_crypto = int(cfg.get("max_crypto_positions") or 3)
+
         currency = "EUR" if ticker.endswith(EU_SUFFIXES) else "USD"
         fx = 1.0 if currency == "EUR" else max(float(fx_rate_eurusd or 1.08), 0.1)
 
         with self.db.connect() as conn:
-            # Re-verify under DB lock
             if conn.execute("SELECT id FROM bot_positions WHERE ticker = ?", (ticker,)).fetchone():
                 return {"status": "skipped", "ticker": ticker, "reason": "Já existe posição aberta."}
-            equity_eur, cash_eur, _, open_cnt = self._compute_equity_snapshot(conn)
-            if open_cnt >= int(cfg["max_positions"]):
-                return {"status": "rejected", "ticker": ticker, "reason": "Limite de posições atingido."}
 
-            alloc_eur = self._allocation_for_macro(equity_eur, cash_eur, int(cfg["max_positions"]), macro_color)
+            equity_eur, cash_eur, _, open_cnt = self._compute_equity_snapshot(conn)
+            open_rows = conn.execute("SELECT asset_type, sector FROM bot_positions").fetchall()
+            open_crypto = sum(1 for r in open_rows if r["asset_type"] == "crypto")
+            open_same_sector = sum(1 for r in open_rows if (r["sector"] or "Outro") == sector)
+
+            def _reject_limit(detail_suffix: str) -> dict[str, Any]:
+                if ranked_mode:
+                    reason = (
+                        f"Superado no Ranking (Score {priority_score:.1f}) / "
+                        f"Limite de posições ou setor atingido — {detail_suffix}"
+                    )
+                else:
+                    reason = detail_suffix
+                self._insert_log(
+                    conn, ticker, asset_type, "REJECTED", reason, macro_regime,
+                    raw_price, pivot, real_risk_pct, score,
+                    {
+                        "priority_score": priority_score,
+                        "priority_breakdown": priority_breakdown,
+                        "sector": sector,
+                        "sector_rank": sector_rank,
+                    },
+                )
+                return {"status": "rejected", "ticker": ticker, "reason": reason, "priority_score": priority_score}
+
+            if open_cnt >= max_pos:
+                return _reject_limit(f"Limite máximo de {max_pos} posições abertas atingido ({open_cnt}/{max_pos}).")
+
+            if asset_type == "crypto" and open_crypto >= max_crypto:
+                return _reject_limit(f"Limite máximo de {max_crypto} posições em Cripto atingido ({open_crypto}/{max_crypto}).")
+
+            if sector != "Outro" and open_same_sector >= max_per_sector:
+                return _reject_limit(f"Limite máximo de {max_per_sector} posições no setor {sector} atingido.")
+
+            alloc_eur = self._allocation_for_macro(
+                equity_eur, cash_eur, max_pos, macro_color, allow_red_test_mode=allow_red_test
+            )
             if alloc_eur < 5.0:
                 reason = f"Saldo disponível insuficiente ({cash_eur:.2f}€) para abrir posição."
                 self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, real_risk_pct, score)
@@ -494,25 +790,33 @@ class AutonomousBotTraderService:
             initial_risk_eur = round((quantity * risk_per_unit) / fx, 2)
 
             contr_str = " → ".join(f"-{c:.1f}%" for c in (vcp.get("contractions_pct") or []))
+            red_note = " [Modo Teste Vermelho 1/4]" if macro_color == "red" else ""
             entry_reason = (
                 f"Breakout VCP acima de {_fmt_px(pivot)} (+{dist_pct:.1f}%) com volume {proj_vol_val:.2f}x"
                 + (f" ({contr_str})" if contr_str else "")
                 + f". Stop técnico real em {_fmt_px(real_stop_price)} (-{real_risk_pct:.2f}%)."
+                + f" Ranking {priority_score:.1f}/100 ({sector}).{red_note}"
             )
 
             snapshot = {
                 "ticker": ticker,
                 "asset_type": asset_type,
+                "sector": sector,
+                "sector_rank": sector_rank,
                 "score": score,
-                "status": candidate.get("status"),
+                "priority_score": priority_score,
+                "priority_breakdown": priority_breakdown,
+                "status": q["candidate"].get("status"),
                 "contractions_pct": vcp.get("contractions_pct") or [],
                 "pivot_price": pivot,
                 "last_contraction_low": last_low,
                 "projected_volume_ratio": proj_vol_val,
-                "rs_rating": tt.get("relative_strength", {}).get("rs_rating"),
+                "rs_rating": q["rs_rating"],
+                "rs_new_high": q["rs_new_high"],
                 "macro_regime": macro_regime,
                 "macro_label": macro_light.get("label"),
                 "macro_color": macro_color,
+                "red_test_mode_used": bool(macro_color == "red" and allow_red_test),
                 "news_sentiment": sent,
                 "top_headlines": [it.get("title") for it in ((news or {}).get("items") or [])[:3]],
                 "earnings_next_date": (fund or {}).get("next_earnings_date"),
@@ -529,9 +833,9 @@ class AutonomousBotTraderService:
                     initial_stop_price, current_stop_price, initial_risk_pct, initial_risk_eur,
                     target_2r_price, current_price, partial_2r_taken,
                     breakeven_price, unrealized_pnl_eur, unrealized_pnl_pct,
-                    vcp_score, macro_regime, entry_reason, entry_snapshot_json,
+                    vcp_score, priority_score, sector, macro_regime, entry_reason, entry_snapshot_json,
                     opened_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0.0, 0.0, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0.0, 0.0, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     ticker, asset_type, currency, fx,
@@ -540,7 +844,7 @@ class AutonomousBotTraderService:
                     real_stop_price, real_stop_price, real_risk_pct, initial_risk_eur,
                     target_2r, raw_price,
                     breakeven_px,
-                    score, macro_regime, entry_reason, json.dumps(snapshot, default=str),
+                    score, priority_score, sector, macro_regime, entry_reason, json.dumps(snapshot, default=str),
                     now, now,
                 ),
             )
@@ -558,21 +862,34 @@ class AutonomousBotTraderService:
                 pivot_price=pivot,
                 technical_stop_pct=real_risk_pct,
                 vcp_score=score,
-                details={"allocated_eur": alloc_eur, "quantity": quantity, "stop": real_stop_price, "target_2r": target_2r},
+                details={
+                    "allocated_eur": alloc_eur,
+                    "quantity": quantity,
+                    "stop": real_stop_price,
+                    "target_2r": target_2r,
+                    "sector": sector,
+                    "priority_score": priority_score,
+                    "priority_breakdown": priority_breakdown,
+                },
             )
             self._record_daily_equity(conn)
             pos_dict = dict(conn.execute("SELECT * FROM bot_positions WHERE id = ?", (pos_id,)).fetchone())
 
         # Dispatch Telegram alert OUTSIDE DB lock
         mkt_label = "Cripto" if asset_type == "crypto" else "Ação"
-        macro_txt = f"{macro_light.get('label') or macro_regime} ({'1/7 normal' if macro_color == 'green' else '1/4 cautela'})"
+        sizing_txt = (
+            "1/7 normal"
+            if macro_color == "green"
+            else ("1/4 Modo Teste" if macro_color == "red" else "1/4 cautela")
+        )
+        macro_txt = f"{macro_regime} ({sizing_txt})"
         tg_msg = (
-            f"Mercado: {mkt_label} ({currency})\n"
+            f"Mercado: {mkt_label} ({currency}) | Setor: {sector}\n"
             f"Entrada (c/ {cfg['slippage_fee_pct']}% slippage): {_fmt_px(effective_entry)} {currency}\n"
             f"Valor Alocado: {alloc_eur:.2f}€ ({quantity:.4f} un.)\n"
             f"Stop Técnico: {_fmt_px(real_stop_price)} (-{real_risk_pct:.2f}% | risco -{initial_risk_eur:.2f}€)\n"
             f"Alvo Parcial 2R (50%): {_fmt_px(target_2r)}\n"
-            f"Score VCP: {score:.1f}/100 | Macro: {macro_txt}\n"
+            f"Priority Score: {priority_score:.1f}/100 | Score VCP: {score:.1f}/100 | Macro: {macro_txt}\n"
             f"Motivo: {entry_reason}"
         )
         self.notifier.dispatch(
@@ -585,7 +902,112 @@ class AutonomousBotTraderService:
         )
         if self.db is default_db:
             cloud_backup_service.schedule_sync(f"bot_buy_{ticker}")
-        return {"status": "opened", "position": pos_dict}
+        return {"status": "opened", "position": pos_dict, "priority_score": priority_score}
+
+    def evaluate_and_execute_candidate(
+        self,
+        candidate: dict[str, Any],
+        macro_light: dict[str, Any],
+        fx_rate_eurusd: float,
+        ohlcv_df: Optional[pd.DataFrame] = None,
+        fundamentals_override: Optional[dict[str, Any]] = None,
+        news_override: Optional[dict[str, Any]] = None,
+        projected_vol_override: Optional[float] = None,
+        macro_overview: Optional[dict[str, Any]] = None,
+    ) -> dict[str, Any]:
+        """Evaluates and executes a single candidate (delegating to the unified qualification + diversification engine)."""
+        cfg = self.get_config()
+        us_ranks, cr_ranks = extract_sector_rankings(macro_overview)
+        q = self._qualify_candidate(
+            candidate=candidate,
+            macro_light=macro_light,
+            cfg=cfg,
+            ohlcv_df=ohlcv_df,
+            fundamentals_override=fundamentals_override,
+            news_override=news_override,
+            projected_vol_override=projected_vol_override,
+            us_sector_ranks=us_ranks,
+            crypto_sector_ranks=cr_ranks,
+        )
+        if q["status"] != "qualified":
+            return q
+        return self._execute_qualified_candidate(q, fx_rate_eurusd=fx_rate_eurusd, cfg=cfg, ranked_mode=False)
+
+    def rank_and_execute_candidates(
+        self,
+        candidates: list[dict[str, Any]],
+        macro_light: dict[str, Any],
+        fx_rate_eurusd: float,
+        macro_overview: Optional[dict[str, Any]] = None,
+        ohlcv_map: Optional[dict[str, pd.DataFrame]] = None,
+        fundamentals_map: Optional[dict[str, dict[str, Any]]] = None,
+        news_map: Optional[dict[str, dict[str, Any]]] = None,
+        projected_vol_map: Optional[dict[str, float]] = None,
+    ) -> dict[str, Any]:
+        """
+        2-Phase Ranking & Diversification Engine (zero alphabetical bias):
+        1. Evaluates & qualifies ALL candidates first and computes their Priority Score (0-100).
+        2. Sorts approved candidates strictly by Priority Score DESC.
+        3. Fills available slots respecting max total positions (7), max per sector (2) and max crypto (3),
+           logging overflow/concentration rejections transparently into `bot_decision_log`.
+        """
+        cfg = self.get_config()
+        us_ranks, cr_ranks = extract_sector_rankings(macro_overview)
+
+        qualified: list[dict[str, Any]] = []
+        rejected_count = 0
+
+        for cand in candidates:
+            tk = str(cand.get("ticker") or "").upper()
+            df = (ohlcv_map or {}).get(tk)
+            if df is None and ohlcv_map is None:
+                df, _, _ = get_ohlcv(tk, period="3mo", force_refresh=False)
+
+            q = self._qualify_candidate(
+                candidate=cand,
+                macro_light=macro_light,
+                cfg=cfg,
+                ohlcv_df=df,
+                fundamentals_override=(fundamentals_map or {}).get(tk),
+                news_override=(news_map or {}).get(tk),
+                projected_vol_override=(projected_vol_map or {}).get(tk),
+                us_sector_ranks=us_ranks,
+                crypto_sector_ranks=cr_ranks,
+            )
+            if q["status"] == "qualified":
+                qualified.append(q)
+            elif q["status"] == "rejected":
+                rejected_count += 1
+
+        # Rank ALL approved candidates strictly by Priority Score DESC (no alphabetical bias!)
+        qualified.sort(key=lambda item: (-item["priority_score"], -item["score"], item["ticker"]))
+
+        opened: list[dict[str, Any]] = []
+        ranking_summary: list[dict[str, Any]] = []
+
+        for rank_idx, q in enumerate(qualified, start=1):
+            res = self._execute_qualified_candidate(q, fx_rate_eurusd=fx_rate_eurusd, cfg=cfg, ranked_mode=True)
+            ranking_summary.append(
+                {
+                    "rank": rank_idx,
+                    "ticker": q["ticker"],
+                    "sector": q["sector"],
+                    "priority_score": q["priority_score"],
+                    "outcome": res["status"],
+                    "reason": res.get("reason", ""),
+                }
+            )
+            if res["status"] == "opened":
+                opened.append(res["position"])
+            elif res["status"] == "rejected":
+                rejected_count += 1
+
+        return {
+            "opened": opened,
+            "rejected": rejected_count,
+            "qualified_count": len(qualified),
+            "ranking": ranking_summary,
+        }
 
     # ------------------------------------------------------------------
     # Active Position Monitoring (5-Min Cycle: Gap Stop, 2R Partial, EMA10/SMA20 Trailing)
@@ -956,9 +1378,9 @@ class AutonomousBotTraderService:
                 partial_2r_taken, partial_2r_price, partial_2r_pnl_eur,
                 net_pnl_eur, net_pnl_pct, fees_eur, r_multiple,
                 exit_type, exit_reason, duration_hours,
-                vcp_score, macro_regime, entry_reason, entry_snapshot_json,
+                vcp_score, priority_score, sector, macro_regime, entry_reason, entry_snapshot_json,
                 opened_at, closed_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 tk, pos["asset_type"], pos["currency"], fx,
@@ -967,7 +1389,9 @@ class AutonomousBotTraderService:
                 partial_taken, partial_price, partial_pnl,
                 net_pnl_eur, net_pnl_pct, total_fees, r_mult,
                 exit_type, exit_reason, duration_h,
-                float(pos["vcp_score"] or 0.0), pos["macro_regime"], pos["entry_reason"], pos["entry_snapshot_json"],
+                float(pos["vcp_score"] or 0.0), float(pos.get("priority_score") or 0.0),
+                str(pos.get("sector") or "Outro"), normalize_macro_regime(raw_regime=pos.get("macro_regime")),
+                pos["entry_reason"], pos["entry_snapshot_json"],
                 float(pos["opened_at"]), now_ts,
             ),
         )
@@ -1086,22 +1510,24 @@ class AutonomousBotTraderService:
                 vals.extend([now_ts, now_ts])
             conn.execute(f"UPDATE bot_config SET {', '.join(cols)} WHERE id = 1", vals)
 
-        if (macro_light.get("color") or "").lower() == "red":
+        macro_color = (macro_light.get("color") or "yellow").lower()
+        macro_regime = normalize_macro_regime(macro_light)
+        allow_red_test = bool(cfg.get("allow_red_macro_test_mode"))
+
+        if macro_color == "red" and not allow_red_test:
             self._log_rejection_dedup(
                 "MACRO", asset_type or "stock",
                 "Semáforo Macro Vermelho (Risk-Off): novas compras suspensas automaticamente.",
-                macro_regime="RISK_OFF",
+                macro_regime="VERMELHO",
             )
-            return {"status": "risk_off_blocked", "monitor": mon, "opened": [], "rejected": 1}
+            return {"status": "risk_off_blocked", "macro_regime": "VERMELHO", "monitor": mon, "opened": [], "rejected": 1}
 
-        # 3. Get latest SEPA/VCP scan results
+        # 3. Get latest SEPA/VCP scan results & pre-filter eligible breakout candidates
         scan_scope = asset_type if asset_type in ("stock", "crypto") else None
         scan = run_sepa_vcp_scan(asset_type=scan_scope, force_refresh=False)
         candidates = scan.get("opportunities") or []
 
-        opened: list[dict[str, Any]] = []
-        rejected_count = 0
-
+        eligible_candidates: list[dict[str, Any]] = []
         for cand in candidates:
             c_type = cand.get("asset_type") or "stock"
             if asset_type and c_type != asset_type:
@@ -1109,7 +1535,6 @@ class AutonomousBotTraderService:
             if c_type == "stock" and respect_market_hours and not is_us_stock_market_hours_lisbon(now_dt):
                 continue
 
-            # Pre-filter quickly to avoid unnecessary calls on low-scoring non-breakouts
             vcp = cand.get("vcp") or {}
             tt = cand.get("trend_template") or {}
             if not tt.get("passed"):
@@ -1118,26 +1543,26 @@ class AutonomousBotTraderService:
                 continue
             dist = float(vcp.get("distance_to_pivot_pct") if vcp.get("distance_to_pivot_pct") is not None else -99)
             if dist < -0.2:
-                continue  # Not breaking pivot yet
+                continue
+            eligible_candidates.append(cand)
 
-            df, _, _ = get_ohlcv(cand["ticker"], period="3mo", force_refresh=False)
-            res = self.evaluate_and_execute_candidate(
-                candidate=cand,
-                macro_light=macro_light,
-                fx_rate_eurusd=fx_rate,
-                ohlcv_df=df,
-            )
-            if res["status"] == "opened":
-                opened.append(res["position"])
-            elif res["status"] == "rejected":
-                rejected_count += 1
+        # 4. Run 2-Phase Priority Ranking & Diversification Engine (zero alphabetical bias!)
+        rank_res = self.rank_and_execute_candidates(
+            candidates=eligible_candidates,
+            macro_light=macro_light,
+            fx_rate_eurusd=fx_rate,
+            macro_overview=macro,
+        )
 
         return {
             "status": "ok",
-            "macro_regime": macro_light.get("regime"),
+            "macro_regime": macro_regime,
+            "red_test_mode": bool(macro_color == "red" and allow_red_test),
             "monitor": mon,
-            "opened": opened,
-            "rejected": rejected_count,
+            "opened": rank_res["opened"],
+            "rejected": rank_res["rejected"],
+            "qualified_count": rank_res["qualified_count"],
+            "ranking": rank_res["ranking"],
         }
 
     # ------------------------------------------------------------------
@@ -1219,10 +1644,35 @@ class AutonomousBotTraderService:
 
         rejected_logs = [d for d in decision_rows if d["decision"] == "REJECTED"]
 
+        # Performance breakdown by Macro Regime ('VERDE', 'AMARELO', 'VERMELHO')
+        perf_by_macro: dict[str, dict[str, Any]] = {}
+        for reg_key in ("VERDE", "AMARELO", "VERMELHO"):
+            reg_trades = [
+                t for t in history_rows if normalize_macro_regime(raw_regime=t.get("macro_regime")) == reg_key
+            ]
+            reg_wins = [t for t in reg_trades if float(t["net_pnl_eur"]) > 0]
+            reg_pnl = round(sum(float(t["net_pnl_eur"]) for t in reg_trades), 2)
+            reg_avg_r = (
+                round(sum(float(t.get("r_multiple") or 0.0) for t in reg_trades) / len(reg_trades), 2)
+                if reg_trades
+                else 0.0
+            )
+            perf_by_macro[reg_key] = {
+                "trades": len(reg_trades),
+                "wins": len(reg_wins),
+                "losses": len(reg_trades) - len(reg_wins),
+                "win_rate_pct": round((len(reg_wins) / len(reg_trades)) * 100.0, 1) if reg_trades else 0.0,
+                "net_pnl_eur": reg_pnl,
+                "avg_r": reg_avg_r,
+            }
+
         return {
             "config": {
                 **cfg,
                 "enabled": bool(cfg["enabled"]),
+                "allow_red_macro_test_mode": bool(cfg.get("allow_red_macro_test_mode", 0)),
+                "max_positions_per_sector": int(cfg.get("max_positions_per_sector") or 2),
+                "max_crypto_positions": int(cfg.get("max_crypto_positions") or 3),
                 "us_market_open_now": is_us_stock_market_hours_lisbon(),
             },
             "metrics": {
@@ -1240,6 +1690,7 @@ class AutonomousBotTraderService:
                 "closed_trades_count": len(history_rows),
                 "wins": len(wins),
                 "losses": len(losses),
+                "performance_by_macro": perf_by_macro,
             },
             "equity_curve": eq_points,
             "open_positions": open_rows,

@@ -44,6 +44,19 @@ const DECISION_BADGE_MAP = {
   SYSTEM: { label: 'SISTEMA', cls: 'bg-slate-500/15 text-slate-300 border-slate-500/35' },
 }
 
+const MACRO_BADGE_MAP = {
+  VERDE: { label: 'VERDE', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' },
+  AMARELO: { label: 'AMARELO', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
+  VERMELHO: { label: 'VERMELHO', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/35' },
+}
+
+function getMacroBadge(regime) {
+  const key = String(regime || '').toUpperCase()
+  if (key === 'VERDE' || key === 'RISK_ON') return MACRO_BADGE_MAP.VERDE
+  if (key === 'VERMELHO' || key === 'RISK_OFF') return MACRO_BADGE_MAP.VERMELHO
+  return MACRO_BADGE_MAP.AMARELO
+}
+
 function formatDurationPt(hours) {
   const h = Number(hours || 0)
   if (h < 1) return `${Math.max(1, Math.round(h * 60))} min`
@@ -227,12 +240,24 @@ function SnapshotModal({ trade, onClose, onOpenXRay }) {
                 <span className="text-white font-semibold">{Number(snap.score ?? trade.vcp_score ?? 0).toFixed(1)}/100</span>
               </div>
               <div>
+                <span className="text-slate-400">Priority Score: </span>
+                <span className="text-cyan-200 font-semibold">
+                  {Number(snap.priority_score ?? trade.priority_score ?? 0).toFixed(1)}/100
+                </span>
+              </div>
+              <div>
+                <span className="text-slate-400">Setor: </span>
+                <span className="text-white font-semibold">{snap.sector || trade.sector || 'Outro'}</span>
+              </div>
+              <div>
                 <span className="text-slate-400">Macro: </span>
-                <span className="text-white font-semibold">{snap.macro_label || trade.macro_regime || '—'}</span>
+                <span className="text-white font-semibold">{trade.macro_regime || snap.macro_regime || '—'}</span>
               </div>
               <div>
                 <span className="text-slate-400">RS Rating: </span>
-                <span className="text-white font-semibold">{snap.rs_rating ?? '—'}</span>
+                <span className="text-white font-semibold">
+                  {snap.rs_rating ?? '—'}{snap.rs_new_high ? ' (RS NH ★)' : ''}
+                </span>
               </div>
               <div>
                 <span className="text-slate-400">Pivô VCP: </span>
@@ -251,6 +276,13 @@ function SnapshotModal({ trade, onClose, onOpenXRay }) {
                 </span>
               </div>
             </div>
+            {snap.priority_breakdown && (
+              <div className="text-[10px] font-mono text-slate-400 pt-1">
+                Ranking: RS {snap.priority_breakdown.rs_pts}/35 • Stop {snap.priority_breakdown.risk_pts}/25 • Vol{' '}
+                {snap.priority_breakdown.volume_pts}/20 • Setor {snap.priority_breakdown.sector_pts}/15 • Pivô{' '}
+                {snap.priority_breakdown.pivot_pts}/5
+              </div>
+            )}
             {contractions.length > 0 && (
               <div className="text-[11px] font-mono text-slate-300 pt-1">
                 <span className="text-slate-400">Contrações VCP: </span>
@@ -297,6 +329,9 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
   const [maxStopPct, setMaxStopPct] = useState('7.0')
   const [cooldownDays, setCooldownDays] = useState('5')
   const [minVcpScore, setMinVcpScore] = useState('65')
+  const [allowRedTestMode, setAllowRedTestMode] = useState(false)
+  const [maxPerSector, setMaxPerSector] = useState('2')
+  const [maxCryptoPos, setMaxCryptoPos] = useState('3')
 
   // Confirm dialogs & tabs
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
@@ -311,6 +346,9 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
     setMaxStopPct(String(cfg.max_stop_pct ?? 7.0))
     setCooldownDays(String(cfg.cooldown_days ?? 5))
     setMinVcpScore(String(cfg.min_vcp_score ?? 65))
+    setAllowRedTestMode(Boolean(cfg.allow_red_macro_test_mode))
+    setMaxPerSector(String(cfg.max_positions_per_sector ?? 2))
+    setMaxCryptoPos(String(cfg.max_crypto_positions ?? 3))
   }, [])
 
   const loadDashboard = useCallback(
@@ -389,6 +427,9 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
         max_stop_pct: Number(maxStopPct),
         cooldown_days: Number(cooldownDays),
         min_vcp_score: Number(minVcpScore),
+        allow_red_macro_test_mode: Boolean(allowRedTestMode),
+        max_positions_per_sector: Number(maxPerSector),
+        max_crypto_positions: Number(maxCryptoPos),
       })
       setDashboard(res.dashboard)
       syncFormFromConfig(res.dashboard.config)
@@ -502,7 +543,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                 <Bot className="w-5 h-5 text-emerald-300" />
               </div>
               <div>
-                <h2 className="font-display text-lg font-bold text-white flex items-center gap-2.5">
+                <h2 className="font-display text-lg font-bold text-white flex flex-wrap items-center gap-2.5">
                   Bot Trader Autónomo (Paper 500€)
                   <span
                     className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border ${
@@ -514,6 +555,14 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                     <span className={`w-2 h-2 rounded-full ${botEnabled ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
                     {botEnabled ? 'BOT ATIVO' : 'BOT PAUSADO'}
                   </span>
+                  {Boolean(cfg.allow_red_macro_test_mode) && (
+                    <span
+                      title="Modo Teste ativo: permite compras reduzidas (1/4) mesmo com Semáforo Vermelho"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/15 text-rose-200 border border-rose-500/40"
+                    >
+                      MODO TESTE VERMELHO (1/4)
+                    </span>
+                  )}
                 </h2>
                 <p className="text-xs text-slate-400">
                   Execução 100% automática estilo Minervini SEPA/VCP • Semáforo Macro • Stop Técnico Real ≤ {cfg.max_stop_pct ?? 7}% • Parcial 2R + Trailing {cfg.trailing_ma_mode || 'EMA10'}
@@ -651,104 +700,166 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
 
         {/* Collapsible Settings Drawer */}
         {settingsOpen && (
-          <form
-            onSubmit={handleSaveSettings}
-            className="pt-3 border-t border-terminal-border grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-3 items-end"
-          >
-            <div>
-              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                Slippage + Taxas (%)
-              </label>
-              <input
-                type="number"
-                step="0.05"
-                min="0"
-                max="2"
-                value={slippagePct}
-                onChange={(e) => setSlippagePct(e.target.value)}
+          <form onSubmit={handleSaveSettings} className="pt-3 border-t border-terminal-border space-y-3">
+            {/* Red Macro Test Mode Toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-terminal-panel/90 border border-terminal-border">
+              <div>
+                <div className="text-xs font-semibold text-white">
+                  Permitir compras em Semáforo Vermelho (Modo Teste)
+                </div>
+                <p className="text-[11px] text-slate-400">
+                  Quando ativo, em ambiente <strong>VERMELHO</strong> o bot abre posições reduzidas a <strong>1/4 (~3,5%)</strong> (igual ao Amarelo) e grava o regime no histórico para comparação.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={allowRedTestMode}
                 disabled={!isAdmin}
-                className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
-              />
+                onClick={() => setAllowRedTestMode((prev) => !prev)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition disabled:opacity-50 ${
+                  allowRedTestMode
+                    ? 'bg-rose-500/80 border-rose-400'
+                    : 'bg-slate-700/80 border-terminal-border'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition ${
+                    allowRedTestMode ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
             </div>
 
-            <div>
-              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                Trailing 2.ª Metade
-              </label>
-              <div className="grid grid-cols-2 gap-1 bg-terminal-panel p-1 rounded-lg border border-terminal-border">
-                {['EMA10', 'SMA20'].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    disabled={!isAdmin}
-                    onClick={() => setTrailingMode(m)}
-                    className={`py-1 rounded text-[11px] font-mono font-semibold transition ${
-                      trailingMode === m
-                        ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/40'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {m === 'EMA10' ? 'EMA 10' : 'SMA 20'}
-                  </button>
-                ))}
+            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 items-end">
+              <div>
+                <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                  Slippage + Taxas (%)
+                </label>
+                <input
+                  type="number"
+                  step="0.05"
+                  min="0"
+                  max="2"
+                  value={slippagePct}
+                  onChange={(e) => setSlippagePct(e.target.value)}
+                  disabled={!isAdmin}
+                  className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                  Trailing 2.ª Metade
+                </label>
+                <div className="grid grid-cols-2 gap-1 bg-terminal-panel p-1 rounded-lg border border-terminal-border">
+                  {['EMA10', 'SMA20'].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      disabled={!isAdmin}
+                      onClick={() => setTrailingMode(m)}
+                      className={`py-1 rounded text-[11px] font-mono font-semibold transition ${
+                        trailingMode === m
+                          ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/40'
+                          : 'text-slate-400 hover:text-slate-200'
+                      }`}
+                    >
+                      {m === 'EMA10' ? 'EMA 10' : 'SMA 20'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                  Stop Técnico Máx (%)
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="2"
+                  max="7"
+                  value={maxStopPct}
+                  onChange={(e) => setMaxStopPct(e.target.value)}
+                  disabled={!isAdmin}
+                  className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                  Cooldown Stop (dias)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  max="30"
+                  value={cooldownDays}
+                  onChange={(e) => setCooldownDays(e.target.value)}
+                  disabled={!isAdmin}
+                  className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                  Score VCP Mínimo
+                </label>
+                <input
+                  type="number"
+                  min="40"
+                  max="95"
+                  value={minVcpScore}
+                  onChange={(e) => setMinVcpScore(e.target.value)}
+                  disabled={!isAdmin}
+                  className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                  Máx. por Setor
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="7"
+                  value={maxPerSector}
+                  onChange={(e) => setMaxPerSector(e.target.value)}
+                  disabled={!isAdmin}
+                  className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                  Máx. Cripto
+                </label>
+                <input
+                  type="number"
+                  min="1"
+                  max="7"
+                  value={maxCryptoPos}
+                  onChange={(e) => setMaxCryptoPos(e.target.value)}
+                  disabled={!isAdmin}
+                  className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 col-span-2 md:col-span-4 lg:col-span-1">
+                <button
+                  type="submit"
+                  disabled={!isAdmin || Boolean(busyAction)}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 transition disabled:opacity-50"
+                >
+                  <Settings2 className="w-3.5 h-3.5" />
+                  Guardar
+                </button>
               </div>
             </div>
 
-            <div>
-              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                Stop Técnico Máx (%)
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min="2"
-                max="7"
-                value={maxStopPct}
-                onChange={(e) => setMaxStopPct(e.target.value)}
-                disabled={!isAdmin}
-                className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                Cooldown Stop (dias)
-              </label>
-              <input
-                type="number"
-                min="0"
-                max="30"
-                value={cooldownDays}
-                onChange={(e) => setCooldownDays(e.target.value)}
-                disabled={!isAdmin}
-                className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                Score VCP Mínimo
-              </label>
-              <input
-                type="number"
-                min="40"
-                max="95"
-                value={minVcpScore}
-                onChange={(e) => setMinVcpScore(e.target.value)}
-                disabled={!isAdmin}
-                className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="submit"
-                disabled={!isAdmin || Boolean(busyAction)}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/45 text-emerald-200 transition disabled:opacity-50"
-              >
-                <Settings2 className="w-3.5 h-3.5" />
-                Guardar
-              </button>
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={handleTestTelegram}
@@ -758,10 +869,10 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                     ? `Telegram configurado (${tgStatus.telegram_chat_id_masked})`
                     : 'Telegram não configurado (.env)'
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 transition disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 transition disabled:opacity-50"
               >
                 <Send className="w-3.5 h-3.5" />
-                {busyAction === 'telegram' ? '...' : 'Telegram'}
+                {busyAction === 'telegram' ? '...' : 'Testar Telegram'}
               </button>
               <button
                 type="button"
@@ -772,10 +883,10 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                     ? `Guardar snapshot SQLite agora em ${cloudBackup.repo} (${cloudBackup.branch})`
                     : 'Define GITHUB_BACKUP_TOKEN nas variáveis do Render'
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 transition disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 transition disabled:opacity-50"
               >
                 <Cloud className="w-3.5 h-3.5" />
-                {busyAction === 'backup' ? '...' : 'Backup'}
+                {busyAction === 'backup' ? '...' : 'Guardar Backup Cloud'}
               </button>
             </div>
           </form>
@@ -879,11 +990,42 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
               Amarelo: 1/4 (~3,5%)
             </span>
             <span className="px-2 py-0.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300">
-              Vermelho: Bloqueio
+              {cfg.allow_red_macro_test_mode ? 'Vermelho: 1/4 (Modo Teste)' : 'Vermelho: Bloqueio'}
+            </span>
+            <span className="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-200">
+              Máx. {cfg.max_positions_per_sector ?? 2}/Setor • {cfg.max_crypto_positions ?? 3} Cripto
             </span>
           </div>
         </div>
         <EquityCurveChart points={equityCurve} />
+
+        {/* Performance Comparison by Macro Regime */}
+        {metrics.performance_by_macro && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-2 border-t border-terminal-border/70">
+            {['VERDE', 'AMARELO', 'VERMELHO'].map((reg) => {
+              const st = metrics.performance_by_macro[reg] || { trades: 0, wins: 0, win_rate_pct: 0, net_pnl_eur: 0, avg_r: 0 }
+              const badge = MACRO_BADGE_MAP[reg]
+              const pnlVal = Number(st.net_pnl_eur || 0)
+              return (
+                <div key={reg} className="px-3 py-2 rounded-xl bg-terminal-panel/70 border border-terminal-border/80 flex items-center justify-between gap-2 text-xs">
+                  <div className="space-y-0.5">
+                    <span className={`inline-block px-2 py-0.5 rounded border text-[10px] font-mono font-bold ${badge.cls}`}>
+                      {reg}
+                    </span>
+                    <div className="text-[10px] font-mono text-slate-400">
+                      {st.trades} trade(s) • WR {Number(st.win_rate_pct).toFixed(0)}% • {Number(st.avg_r) >= 0 ? '+' : ''}
+                      {Number(st.avg_r).toFixed(2)}R
+                    </div>
+                  </div>
+                  <div className={`font-mono font-bold text-sm ${pnlVal >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                    {pnlVal >= 0 ? '+' : ''}
+                    {pnlVal.toFixed(2)}€
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </section>
 
       {/* Open Positions Table */}
@@ -934,12 +1076,18 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                           {pos.ticker}
                           <ExternalLink className="w-3 h-3 opacity-60" />
                         </button>
-                        <div className="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-400 font-mono">
+                        <div className="flex flex-wrap items-center gap-1.5 mt-0.5 text-[10px] text-slate-400 font-mono">
                           <span>{pos.asset_type === 'crypto' ? 'Cripto' : 'Ação'}</span>
                           <span>•</span>
-                          <span>VCP {Number(pos.vcp_score || 0).toFixed(0)}</span>
+                          <span>{pos.sector || 'Outro'}</span>
                           <span>•</span>
-                          <span>{Number(pos.allocated_eur || 0).toFixed(2)}€</span>
+                          <span className="text-cyan-300" title="Priority Score (0-100)">
+                            Rank {Number(pos.priority_score || 0).toFixed(0)}
+                          </span>
+                          <span>•</span>
+                          <span className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${getMacroBadge(pos.macro_regime).cls}`}>
+                            {getMacroBadge(pos.macro_regime).label}
+                          </span>
                         </div>
                       </td>
 
@@ -1103,10 +1251,15 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                           {formatTimestamp(tr.closed_at)}
                         </td>
                         <td className="py-2.5 px-3">
-                          <span className="font-mono font-bold text-white">{tr.ticker}</span>
-                          <span className="ml-1.5 text-[10px] text-slate-500 font-mono">
-                            {tr.asset_type === 'crypto' ? 'Cripto' : 'Ação'}
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-mono font-bold text-white">{tr.ticker}</span>
+                            <span className={`px-1.5 py-0.2 rounded border text-[9px] font-mono font-bold ${getMacroBadge(tr.macro_regime).cls}`}>
+                              {getMacroBadge(tr.macro_regime).label}
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-slate-500 font-mono">
+                            {tr.sector || 'Outro'} • Rank {Number(tr.priority_score || 0).toFixed(0)}
+                          </div>
                         </td>
                         <td className="py-2.5 px-3">
                           <span className={`px-2 py-0.5 rounded-md border text-[10px] font-mono font-semibold ${badge.cls}`}>

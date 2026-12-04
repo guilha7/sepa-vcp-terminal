@@ -522,9 +522,157 @@ def test_bot_api_endpoints_and_admin_gate(monkeypatch):
     # Restore default config & reset to 500€ cleanly
     client.put(
         "/api/bot/config",
-        json={"trailing_ma_mode": "EMA10", "slippage_fee_pct": 0.15},
+        json={
+            "trailing_ma_mode": "EMA10",
+            "slippage_fee_pct": 0.15,
+            "allow_red_macro_test_mode": False,
+            "max_positions_per_sector": 2,
+            "max_crypto_positions": 3,
+        },
         headers=admin_headers,
     )
     r_reset = client.post("/api/bot/reset", json={"initial_capital_eur": 500.0}, headers=admin_headers)
     assert r_reset.status_code == 200
     assert r_reset.json()["dashboard"]["metrics"]["equity_eur"] == 500.0
+
+
+# ------------------------------------------------------------------
+# 7. Red Macro Test Mode (1/4 Sizing) & Normalized Macro Regime History
+# ------------------------------------------------------------------
+def test_red_macro_test_mode_sizing_and_macro_regime_history(tmp_path):
+    bot, _ = _make_bot(tmp_path)
+
+    # Default OFF: Red macro blocks buys
+    r_block = bot.evaluate_and_execute_candidate(
+        _make_candidate("NVDA"), _red_macro(), 1.0,
+        fundamentals_override={**_clean_fundamentals(), "sector": "Technology"},
+        news_override=_clean_news(),
+        projected_vol_override=2.2,
+    )
+    assert r_block["status"] == "rejected"
+
+    # Turn ON Red Macro Test Mode -> opens with 1/4 of normal 1/7 slot (~17.86€) and records macro_regime='VERMELHO'
+    bot.update_config({"allow_red_macro_test_mode": True})
+    r_open = bot.evaluate_and_execute_candidate(
+        _make_candidate("NVDA"), _red_macro(), 1.0,
+        fundamentals_override={**_clean_fundamentals(), "sector": "Technology"},
+        news_override=_clean_news(),
+        projected_vol_override=2.2,
+    )
+    assert r_open["status"] == "opened"
+    pos = r_open["position"]
+    assert pos["macro_regime"] == "VERMELHO"
+    assert abs(pos["allocated_eur"] - ((500.0 / 7.0) / 4.0)) < 0.25
+
+    # Close trade at a profit and verify history + performance_by_macro['VERMELHO']
+    closed = bot.manual_close_position(pos["id"], exit_price_override=115.0)
+    assert closed["macro_regime"] == "VERMELHO"
+
+    dash = bot.get_dashboard()
+    assert dash["config"]["allow_red_macro_test_mode"] is True
+    assert dash["trades_history"][0]["macro_regime"] == "VERMELHO"
+    pm = dash["metrics"]["performance_by_macro"]
+    assert pm["VERMELHO"]["trades"] == 1
+    assert pm["VERMELHO"]["wins"] == 1
+    assert pm["VERMELHO"]["net_pnl_eur"] > 0
+    assert pm["VERDE"]["trades"] == 0
+    assert pm["AMARELO"]["trades"] == 0
+
+
+# ------------------------------------------------------------------
+# 8. 2-Phase Priority Ranking (No Alphabetical Bias) & Concentration Limits
+# ------------------------------------------------------------------
+def test_priority_ranking_beats_alphabetical_order_and_enforces_sector_and_crypto_caps(tmp_path):
+    bot, _ = _make_bot(tmp_path)
+    bot.update_config({"max_positions": 5, "max_positions_per_sector": 2, "max_crypto_positions": 3})
+
+    macro_overview = {
+        "us_rotation": {
+            "sectors": [
+                {"ticker": "XLK", "name": "Tecnologia"},
+                {"ticker": "XLI", "name": "Indústria"},
+                {"ticker": "XLV", "name": "Saúde"},
+                {"ticker": "XLE", "name": "Energia"},
+            ]
+        },
+        "crypto_rotation": {
+            "sectors": [
+                {"id": "AI_COMPUTE", "name": "IA & Compute"},
+                {"id": "LAYER1", "name": "Layer 1 (Smart Contracts)"},
+                {"id": "DEFI", "name": "DeFi & Oracles"},
+                {"id": "MEME_BETA", "name": "Meme / High Beta"},
+            ]
+        },
+    }
+
+    # Build 3 Tech stocks in alphabetical order where ZZZ is strongest, MMM 2nd, AAA weakest!
+    def _stock(tk: str, rs: int, rs_nh: bool, price: float, last_low: float, sector: str = "Technology"):
+        c = _make_candidate(tk, asset_type="stock", price=price, pivot=100.0, last_low=last_low, score=80.0)
+        c["trend_template"]["relative_strength"] = {"rs_rating": rs, "rs_new_high": rs_nh}
+        c["sector"] = sector
+        return c
+
+    c_aaa = _stock("AAA", rs=72, rs_nh=False, price=102.8, last_low=96.5)  # Weakest RS, far from pivot, wide 6.5% stop
+    c_mmm = _stock("MMM", rs=88, rs_nh=False, price=101.0, last_low=97.0)  # Medium
+    c_zzz = _stock("ZZZ", rs=98, rs_nh=True,  price=100.2, last_low=98.0)  # Strongest: RS 98 + NH + tight 2.6% stop + on pivot!
+
+    res_tech = bot.rank_and_execute_candidates(
+        candidates=[c_aaa, c_mmm, c_zzz],
+        macro_light=_green_macro(),
+        fx_rate_eurusd=1.0,
+        macro_overview=macro_overview,
+        ohlcv_map={},
+        fundamentals_map={
+            "AAA": {**_clean_fundamentals(), "sector": "Technology"},
+            "MMM": {**_clean_fundamentals(), "sector": "Technology"},
+            "ZZZ": {**_clean_fundamentals(), "sector": "Technology"},
+        },
+        news_map={"AAA": _clean_news(), "MMM": _clean_news(), "ZZZ": _clean_news()},
+        projected_vol_map={"AAA": 1.6, "MMM": 2.2, "ZZZ": 3.5},
+    )
+
+    # Zero alphabetical bias: ZZZ (#1) and MMM (#2) MUST be opened; AAA (#3) MUST be rejected by max 2/sector!
+    opened_tickers = [p["ticker"] for p in res_tech["opened"]]
+    assert opened_tickers == ["ZZZ", "MMM"]
+    assert res_tech["ranking"][0]["ticker"] == "ZZZ"
+    assert res_tech["ranking"][0]["priority_score"] > res_tech["ranking"][1]["priority_score"] > res_tech["ranking"][2]["priority_score"]
+    assert res_tech["ranking"][2]["ticker"] == "AAA"
+    assert res_tech["ranking"][2]["outcome"] == "rejected"
+    assert "Superado no Ranking" in res_tech["ranking"][2]["reason"]
+    assert "Tecnologia" in res_tech["ranking"][2]["reason"]
+
+    # Now test Max 3 Crypto simultaneous limit (feed 4 qualified cryptos across different crypto sectors)
+    bot.reset_portfolio(500.0)
+    bot.update_config({"max_positions": 7, "max_positions_per_sector": 2, "max_crypto_positions": 3})
+
+    def _crypto(tk: str, rs: int, rs_nh: bool, last_low: float):
+        c = _make_candidate(tk, asset_type="crypto", price=100.5, pivot=100.0, last_low=last_low, score=82.0)
+        c["trend_template"]["relative_strength"] = {"rs_rating": rs, "rs_new_high": rs_nh}
+        return c
+
+    cryptos = [
+        _crypto("DOGE-USD", rs=70, rs_nh=False, last_low=96.0),  # Weakest (#4, Meme sector)
+        _crypto("BTC-USD",  rs=90, rs_nh=False, last_low=97.5),  # #2 (Layer 1)
+        _crypto("LINK-USD", rs=85, rs_nh=False, last_low=97.0),  # #3 (DeFi)
+        _crypto("TAO-USD",  rs=97, rs_nh=True,  last_low=98.2),  # #1 (IA & Compute Top 1!)
+    ]
+    res_cr = bot.rank_and_execute_candidates(
+        candidates=cryptos,
+        macro_light=_green_macro(),
+        fx_rate_eurusd=1.0,
+        macro_overview=macro_overview,
+        ohlcv_map={},
+        news_map={c["ticker"]: _clean_news() for c in cryptos},
+        projected_vol_map={"DOGE-USD": 1.6, "BTC-USD": 2.4, "LINK-USD": 2.1, "TAO-USD": 3.4},
+    )
+    opened_cryptos = [p["ticker"] for p in res_cr["opened"]]
+    assert len(opened_cryptos) == 3
+    assert opened_cryptos[0] == "TAO-USD"
+    assert "DOGE-USD" not in opened_cryptos
+
+    dash = bot.get_dashboard()
+    doge_rej = [r for r in dash["rejected_opportunities"] if r["ticker"] == "DOGE-USD"]
+    assert len(doge_rej) == 1
+    assert "Superado no Ranking" in doge_rej[0]["reason"]
+    assert "Cripto" in doge_rej[0]["reason"]
+
