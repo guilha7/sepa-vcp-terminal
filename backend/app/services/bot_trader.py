@@ -21,7 +21,7 @@ from app.services.market_data import (
 )
 from app.services.news_sentiment import get_asset_news
 from app.services.notifications import NotificationService, notification_service as default_notifier
-from app.services.scanner_service import run_sepa_vcp_scan
+from app.services.scanner_service import run_sepa_vcp_scan, run_us_discovery_scan
 from app.services.trader_edge import compute_dcr_and_volume_runrate
 
 logger = logging.getLogger(__name__)
@@ -1475,10 +1475,43 @@ class AutonomousBotTraderService:
                 vals.extend([now_ts, now_ts])
             conn.execute(f"UPDATE bot_config SET {', '.join(cols)} WHERE id = 1", vals)
 
-        # 3. Get latest SEPA/VCP scan results & live-refresh near-pivot Stage 2 candidates (-4% .. +4.5%)
+        # 3. Get Watchlist SEPA/VCP scan + All-US (~7,000 stocks) Discovery scan when stocks are active
         scan_scope = asset_type if asset_type in ("stock", "crypto") else None
         scan = run_sepa_vcp_scan(asset_type=scan_scope, force_refresh=False)
-        candidates = scan.get("opportunities") or []
+        merged_by_ticker: dict[str, dict[str, Any]] = {}
+        for item in (scan.get("opportunities") or []):
+            tk = str(item.get("ticker") or "").upper()
+            if tk:
+                merged_by_ticker[tk] = item
+
+        us_discovery_added = 0
+        stocks_active_now = (asset_type != "crypto") and (
+            (not respect_market_hours) or is_us_stock_market_hours_lisbon(now_dt)
+        )
+        if stocks_active_now:
+            for preset_id, lim in (("sepa_leaders", 60), ("volume_breakouts", 35)):
+                try:
+                    disc = run_us_discovery_scan(preset=preset_id, limit=lim, force_refresh=False)
+                    for item in (disc.get("opportunities") or []):
+                        tk = str(item.get("ticker") or "").upper()
+                        if not tk:
+                            continue
+                        prev = merged_by_ticker.get(tk)
+                        if prev is None:
+                            merged_by_ticker[tk] = item
+                            us_discovery_added += 1
+                        else:
+                            # Keep higher score while preserving discovered sector metadata if missing
+                            if float(item.get("score") or 0) > float(prev.get("score") or 0):
+                                if not item.get("sector") and prev.get("sector"):
+                                    item = {**item, "sector": prev["sector"]}
+                                merged_by_ticker[tk] = item
+                            elif not prev.get("sector") and item.get("sector"):
+                                merged_by_ticker[tk] = {**prev, "sector": item["sector"]}
+                except Exception as exc:
+                    logger.warning("[Bot] Falha na descoberta ~7.000 EUA (%s): %s", preset_id, exc)
+
+        candidates = list(merged_by_ticker.values())
 
         near_pivot_candidates: list[dict[str, Any]] = []
         for cand in candidates:
@@ -1503,9 +1536,9 @@ class AutonomousBotTraderService:
             if -4.0 <= cached_dist <= 4.5:
                 near_pivot_candidates.append(cand)
 
-        # Cap batch live refresh to top 25 highest-scoring near-pivot setups (rate-limit friendly)
+        # Cap batch live refresh to top 35 highest-scoring near-pivot setups (rate-limit friendly)
         near_pivot_candidates.sort(key=lambda x: float(x.get("score") or 0), reverse=True)
-        near_pivot_candidates = near_pivot_candidates[:25]
+        near_pivot_candidates = near_pivot_candidates[:35]
 
         fresh_ohlcv_map: dict[str, pd.DataFrame] = {}
         eligible_candidates: list[dict[str, Any]] = []
@@ -1548,6 +1581,7 @@ class AutonomousBotTraderService:
         return {
             "status": "ok",
             "monitor": mon,
+            "us_discovery_added": us_discovery_added,
             "live_checked": len(near_pivot_candidates),
             "opened": rank_res["opened"],
             "rejected": rank_res["rejected"],

@@ -612,6 +612,71 @@ def test_run_trading_cycle_live_refreshes_near_pivot_candidate_and_catches_intra
     assert any(n["category"] == "BOT_BUY" and n["ticker"] == "SOL-USD" for n in notifier.dispatched)
 
 
+def test_run_trading_cycle_discovers_and_buys_all_us_7000_stock_outside_watchlist(tmp_path, monkeypatch):
+    """Verifies that stock cycles automatically merge Watchlist + All-US (~7,000 stocks) Discovery presets."""
+    bot, _ = _make_bot(tmp_path)
+
+    # Stock NOT in default watchlist, discovered by All-US 7000 preset!
+    disc_cand = _make_candidate("KYMR", asset_type="stock", price=50.5, pivot=50.0, last_low=48.0, score=86.0)
+    disc_cand["sector"] = "Healthcare"
+
+    dates = pd.date_range("2026-01-01", periods=60, freq="B")
+    live_df = pd.DataFrame(
+        {
+            "date": [d.strftime("%Y-%m-%d") for d in dates],
+            "open": [49.5] * 59 + [50.0],
+            "high": [50.0] * 59 + [51.0],
+            "low": [48.5] * 59 + [49.8],
+            "close": [49.6] * 59 + [50.8],
+            "volume": [1_000_000.0] * 59 + [2_500_000.0],
+        }
+    )
+
+    presets_called = []
+
+    def _fake_us_disc(preset="sepa_leaders", limit=45, force_refresh=False, **kwargs):
+        presets_called.append(preset)
+        if preset == "sepa_leaders":
+            return {"opportunities": [disc_cand]}
+        return {"opportunities": []}
+
+    monkeypatch.setattr(
+        "app.services.bot_trader.compute_macro_and_rotation",
+        lambda force_refresh=False: {"us_rotation": {"sectors": [{"name": "Saúde"}]}, "crypto_rotation": {"sectors": []}},
+    )
+    monkeypatch.setattr("app.services.bot_trader.get_eurusd_rate", lambda force_refresh=False: (1.0, []))
+    monkeypatch.setattr(
+        "app.services.bot_trader.run_sepa_vcp_scan",
+        lambda asset_type=None, force_refresh=False: {"opportunities": []},
+    )
+    monkeypatch.setattr("app.services.bot_trader.run_us_discovery_scan", _fake_us_disc)
+    monkeypatch.setattr(
+        "app.services.bot_trader.get_batch_ohlcv",
+        lambda tickers, period="3mo", force_refresh=False, **kwargs: ({"KYMR": live_df}, {"KYMR": "yfinance"}, []),
+    )
+    monkeypatch.setattr(
+        "app.services.bot_trader.get_fundamentals_and_earnings",
+        lambda tk, force_refresh=False: ({**_clean_fundamentals(), "sector": "Healthcare"}, []),
+    )
+    monkeypatch.setattr("app.services.bot_trader.get_asset_news", lambda *a, **k: _clean_news())
+
+    # Simulate US market open (Wednesday 16:00 UTC == 16:00 Lisbon)
+    us_open_dt = datetime(2026, 1, 7, 16, 0, tzinfo=timezone.utc)
+    res = bot.run_trading_cycle(
+        asset_type="stock",
+        respect_market_hours=True,
+        force_when_paused=True,
+        now_utc=us_open_dt,
+    )
+    assert res["status"] == "ok"
+    assert "sepa_leaders" in presets_called
+    assert "volume_breakouts" in presets_called
+    assert res["us_discovery_added"] == 1
+    assert len(res["opened"]) == 1
+    assert res["opened"][0]["ticker"] == "KYMR"
+    assert res["opened"][0]["sector"] == "Saúde"
+
+
 # ------------------------------------------------------------------
 # 8. 2-Phase Priority Ranking (No Alphabetical Bias) & Concentration Limits
 # ------------------------------------------------------------------

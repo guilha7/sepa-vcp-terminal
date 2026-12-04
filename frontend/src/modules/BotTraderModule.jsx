@@ -384,7 +384,10 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
       setDashboard(res.dashboard)
       const openedN = res.result?.opened?.length || 0
       const rejN = res.result?.rejected || 0
-      const statusTxt = `Ciclo concluído: ${openedN} nova(s) posição(ões) aberta(s), ${rejN} oportunidade(s) rejeitada(s).`
+      const liveN = res.result?.live_checked || 0
+      const discN = res.result?.us_discovery_added || 0
+      const extraInfo = discN > 0 ? ` (+${discN} descobertas EUA ~7.000, ${liveN} verificadas ao vivo)` : liveN > 0 ? ` (${liveN} perto do pivô verificadas ao vivo)` : ''
+      const statusTxt = `Ciclo concluído${extraInfo}: ${openedN} nova(s) posição(ões) aberta(s), ${rejN} oportunidade(s) rejeitada(s).`
       setFeedback({ type: openedN > 0 ? 'success' : 'warning', text: statusTxt })
     } catch (err) {
       setFeedback({ type: 'error', text: err.message })
@@ -534,7 +537,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                   </span>
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Execução 100% automática estilo Minervini SEPA/VCP • Ranking 0–100 • Stop Técnico Real ≤ {cfg.max_stop_pct ?? 7}% • Parcial 2R + Trailing {cfg.trailing_ma_mode || 'EMA10'}
+                  Execução 100% automática SEPA/VCP (Watchlist + ~7.000 Ações EUA + Cripto) • Ranking 0–100 • Stop Real ≤ {cfg.max_stop_pct ?? 7}% • Parcial 2R + Trailing {cfg.trailing_ma_mode || 'EMA10'}
                 </p>
               </div>
             </div>
