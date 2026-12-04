@@ -12,6 +12,7 @@ import { ScannerModule } from './modules/ScannerModule'
 import { XRayModule } from './modules/XRayModule'
 import { ChartVisionModule } from './modules/ChartVisionModule'
 import { RiskPaperModule } from './modules/RiskPaperModule'
+import { BotTraderModule } from './modules/BotTraderModule'
 import { SettingsModule } from './modules/SettingsModule'
 
 export default function App() {
@@ -239,6 +240,7 @@ export default function App() {
             defaultRiskPct={userPrefs.riskPerTradePct}
           />
         )}
+        {activeTab === 'bot' && <BotTraderModule onOpenXRay={handleOpenXRay} isAdmin={isAdmin} />}
         {activeTab === 'settings' && (
           <SettingsModule
             userName={userName}

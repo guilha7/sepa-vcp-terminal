@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   Bell,
+  Bot,
   Camera,
   Command,
   Compass,
@@ -21,6 +22,7 @@ const NAV_ITEMS = [
   { id: 'xray', step: '03', label: 'Raio-X', sub: 'Gráfico e análise completa', icon: BarChart3 },
   { id: 'vision', step: '04', label: 'Visão IA', sub: 'Analisar print (Ctrl+V)', icon: Camera },
   { id: 'risk', step: '05', label: 'Risco & Paper', sub: 'Calculadora ≤ 6% e carteira', icon: ShieldCheck },
+  { id: 'bot', step: '06', label: 'Bot Trader', sub: 'Paper autónomo 500€', icon: Bot },
   { id: 'settings', step: '⚙', label: 'Definições', sub: 'Perfil, favoritos e admin', icon: Settings },
 ]
 
@@ -73,7 +75,7 @@ export function Layout({
         </div>
 
         <div className="hidden lg:block px-4 pt-3 pb-1 text-[10px] font-mono uppercase tracking-widest text-slate-500">
-          Roteiro de Análise (1 → 5)
+          Roteiro de Análise (1 → 6)
         </div>
 
         <nav className="p-2.5 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible flex-1">

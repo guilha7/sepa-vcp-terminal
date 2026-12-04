@@ -6,6 +6,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 
 from app.config import settings
 from app.database import db
+from app.services.bot_trader import bot_trader_service
 from app.services.macro_rotation import compute_macro_and_rotation
 from app.services.notifications import notification_service
 from app.services.paper_trading import paper_trading_service
@@ -54,6 +55,61 @@ def _job_refresh_scanner() -> None:
         logger.warning("[Scheduler] Falha no scan automático SEPA/VCP: %s", exc)
 
 
+def _job_bot_scan_stocks() -> None:
+    try:
+        res = bot_trader_service.run_trading_cycle(
+            asset_type="stock",
+            respect_market_hours=True,
+            force_when_paused=False,
+        )
+        if res.get("status") not in ("paused", "market_closed"):
+            logger.info(
+                "[Bot Scheduler] Ciclo Ações concluído (%s): %d abertas, %d rejeitadas.",
+                res.get("status"),
+                len(res.get("opened") or []),
+                res.get("rejected") or 0,
+            )
+    except Exception as exc:
+        logger.warning("[Bot Scheduler] Falha no ciclo autónomo de Ações: %s", exc)
+
+
+def _job_bot_scan_crypto() -> None:
+    try:
+        res = bot_trader_service.run_trading_cycle(
+            asset_type="crypto",
+            respect_market_hours=False,
+            force_when_paused=False,
+        )
+        if res.get("status") != "paused":
+            logger.info(
+                "[Bot Scheduler] Ciclo Cripto 24/7 concluído (%s): %d abertas, %d rejeitadas.",
+                res.get("status"),
+                len(res.get("opened") or []),
+                res.get("rejected") or 0,
+            )
+    except Exception as exc:
+        logger.warning("[Bot Scheduler] Falha no ciclo autónomo de Cripto: %s", exc)
+
+
+def _job_bot_monitor_positions() -> None:
+    try:
+        if not bot_trader_service.get_config().get("enabled"):
+            return
+        res = bot_trader_service.monitor_open_positions(
+            asset_filter=None,
+            force_refresh=True,
+            respect_market_hours=True,
+        )
+        if res.get("partials") or res.get("closed"):
+            logger.info(
+                "[Bot Scheduler] Monitorização 5m: %d parciais 2R, %d fechos.",
+                len(res.get("partials") or []),
+                len(res.get("closed") or []),
+            )
+    except Exception as exc:
+        logger.warning("[Bot Scheduler] Falha na monitorização de posições do Bot: %s", exc)
+
+
 def start_scheduler() -> None:
     global _scheduler
     if not settings.scheduler_enabled:
@@ -84,9 +140,36 @@ def start_scheduler() -> None:
         id="sepa_vcp_scanner",
         replace_existing=True,
     )
+    _scheduler.add_job(
+        _job_bot_scan_stocks,
+        "interval",
+        minutes=15,
+        id="bot_scan_stocks",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    _scheduler.add_job(
+        _job_bot_scan_crypto,
+        "interval",
+        minutes=15,
+        id="bot_scan_crypto",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
+    _scheduler.add_job(
+        _job_bot_monitor_positions,
+        "interval",
+        minutes=5,
+        id="bot_monitor_positions",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+    )
     _scheduler.start()
     logger.info(
-        "[Scheduler] APScheduler iniciado (Macro: %sm | Paper Stop: %sm | Scanner: %sh).",
+        "[Scheduler] APScheduler iniciado (Macro: %sm | Paper Stop: %sm | Scanner: %sh | Bot Stocks/Crypto: 15m | Bot Monitor: 5m).",
         settings.scheduler_macro_minutes,
         settings.scheduler_paper_minutes,
         settings.scheduler_scan_hours,

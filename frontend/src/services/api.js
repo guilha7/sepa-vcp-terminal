@@ -237,6 +237,29 @@ export const api = {
     return request(`/paper/refresh${q}`, { method: 'POST' })
   },
 
+  // Autonomous Bot Trader (Paper Trading 500€)
+  getBotDashboard: () => request('/bot/dashboard'),
+  updateBotConfig: (payload) =>
+    request('/bot/config', { method: 'PUT', body: JSON.stringify(payload) }),
+  toggleBot: (enabled = null) =>
+    request('/bot/toggle', {
+      method: 'POST',
+      body: JSON.stringify(enabled === null ? {} : { enabled }),
+    }),
+  resetBotPortfolio: (initial_capital_eur = 500.0) =>
+    request('/bot/reset', {
+      method: 'POST',
+      body: JSON.stringify({ initial_capital_eur }),
+    }),
+  runBotCycle: (asset_type = null, ignore_market_hours = false) =>
+    request('/bot/run-cycle', {
+      method: 'POST',
+      body: JSON.stringify({ asset_type, ignore_market_hours }),
+    }),
+  closeBotPosition: (positionId) =>
+    request(`/bot/positions/${positionId}/close`, { method: 'POST' }),
+  testBotTelegram: () => request('/bot/test-telegram', { method: 'POST' }),
+
   // Alerts & External Notifications (Telegram / Discord + Price Alerts)
   getAlertsOverview: (limit = 40) => request(`/alerts?limit=${limit}`),
   markAlertsRead: () => request('/alerts/read-all', { method: 'POST' }),

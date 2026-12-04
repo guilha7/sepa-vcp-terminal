@@ -128,7 +128,133 @@ class Database:
                     value TEXT NOT NULL,
                     updated_at REAL NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS bot_config (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    enabled INTEGER NOT NULL DEFAULT 0,
+                    initial_capital_eur REAL NOT NULL DEFAULT 500.0,
+                    cash_eur REAL NOT NULL DEFAULT 500.0,
+                    max_positions INTEGER NOT NULL DEFAULT 7,
+                    max_stop_pct REAL NOT NULL DEFAULT 7.0,
+                    slippage_fee_pct REAL NOT NULL DEFAULT 0.15,
+                    trailing_ma_mode TEXT NOT NULL DEFAULT 'EMA10',
+                    cooldown_days INTEGER NOT NULL DEFAULT 5,
+                    min_vcp_score REAL NOT NULL DEFAULT 65.0,
+                    last_cycle_at REAL,
+                    last_stock_cycle_at REAL,
+                    last_crypto_cycle_at REAL,
+                    last_monitor_at REAL,
+                    updated_at REAL NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS bot_positions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ticker TEXT NOT NULL UNIQUE,
+                    asset_type TEXT NOT NULL CHECK(asset_type IN ('stock', 'crypto')),
+                    currency TEXT NOT NULL DEFAULT 'USD',
+                    fx_rate_eurusd REAL NOT NULL DEFAULT 1.0,
+                    entry_price REAL NOT NULL,
+                    raw_entry_price REAL NOT NULL,
+                    entry_cost_eur REAL NOT NULL,
+                    fees_eur REAL NOT NULL DEFAULT 0.0,
+                    quantity REAL NOT NULL,
+                    initial_quantity REAL NOT NULL,
+                    allocated_eur REAL NOT NULL,
+                    initial_stop_price REAL NOT NULL,
+                    current_stop_price REAL NOT NULL,
+                    initial_risk_pct REAL NOT NULL,
+                    initial_risk_eur REAL NOT NULL,
+                    target_2r_price REAL NOT NULL,
+                    current_price REAL NOT NULL,
+                    partial_2r_taken INTEGER NOT NULL DEFAULT 0,
+                    partial_2r_price REAL,
+                    partial_2r_pnl_eur REAL NOT NULL DEFAULT 0.0,
+                    partial_2r_proceeds_eur REAL NOT NULL DEFAULT 0.0,
+                    partial_2r_at REAL,
+                    breakeven_price REAL NOT NULL,
+                    trailing_ma_value REAL,
+                    unrealized_pnl_eur REAL NOT NULL DEFAULT 0.0,
+                    unrealized_pnl_pct REAL NOT NULL DEFAULT 0.0,
+                    vcp_score REAL NOT NULL DEFAULT 0.0,
+                    macro_regime TEXT NOT NULL DEFAULT 'RISK_ON',
+                    entry_reason TEXT NOT NULL DEFAULT '',
+                    entry_snapshot_json TEXT NOT NULL DEFAULT '{}',
+                    opened_at REAL NOT NULL,
+                    updated_at REAL NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS bot_trades_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ticker TEXT NOT NULL,
+                    asset_type TEXT NOT NULL,
+                    currency TEXT NOT NULL DEFAULT 'USD',
+                    fx_rate_eurusd REAL NOT NULL DEFAULT 1.0,
+                    entry_price REAL NOT NULL,
+                    exit_price REAL NOT NULL,
+                    initial_quantity REAL NOT NULL,
+                    allocated_eur REAL NOT NULL,
+                    initial_stop_price REAL NOT NULL,
+                    initial_risk_pct REAL NOT NULL,
+                    target_2r_price REAL NOT NULL,
+                    partial_2r_taken INTEGER NOT NULL DEFAULT 0,
+                    partial_2r_price REAL,
+                    partial_2r_pnl_eur REAL NOT NULL DEFAULT 0.0,
+                    net_pnl_eur REAL NOT NULL,
+                    net_pnl_pct REAL NOT NULL,
+                    fees_eur REAL NOT NULL DEFAULT 0.0,
+                    r_multiple REAL NOT NULL DEFAULT 0.0,
+                    exit_type TEXT NOT NULL,
+                    exit_reason TEXT NOT NULL DEFAULT '',
+                    duration_hours REAL NOT NULL DEFAULT 0.0,
+                    vcp_score REAL NOT NULL DEFAULT 0.0,
+                    macro_regime TEXT NOT NULL DEFAULT '',
+                    entry_reason TEXT NOT NULL DEFAULT '',
+                    entry_snapshot_json TEXT NOT NULL DEFAULT '{}',
+                    opened_at REAL NOT NULL,
+                    closed_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_bot_trades_closed ON bot_trades_history(closed_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_bot_trades_cooldown ON bot_trades_history(ticker, exit_type, closed_at DESC);
+
+                CREATE TABLE IF NOT EXISTS bot_equity_history (
+                    date TEXT PRIMARY KEY,
+                    equity_eur REAL NOT NULL,
+                    cash_eur REAL NOT NULL,
+                    invested_eur REAL NOT NULL,
+                    open_positions INTEGER NOT NULL DEFAULT 0,
+                    cumulative_pnl_eur REAL NOT NULL DEFAULT 0.0,
+                    updated_at REAL NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS bot_decision_log (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ticker TEXT NOT NULL,
+                    asset_type TEXT NOT NULL DEFAULT 'stock',
+                    decision TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    macro_regime TEXT DEFAULT '',
+                    price REAL,
+                    pivot_price REAL,
+                    technical_stop_pct REAL,
+                    vcp_score REAL,
+                    details_json TEXT DEFAULT '{}',
+                    created_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_bot_log_time ON bot_decision_log(created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_bot_log_decision ON bot_decision_log(decision, created_at DESC);
                 """
+            )
+
+            # Seed default bot_config singleton row (500€ initial capital, paused by default)
+            now_seed = time.time()
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO bot_config (
+                    id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
+                    slippage_fee_pct, trailing_ma_mode, cooldown_days, min_vcp_score, updated_at
+                ) VALUES (1, 0, 500.0, 500.0, 7, 7.0, 0.15, 'EMA10', 5, 65.0, ?)
+                """,
+                (now_seed,),
             )
 
             # Safe incremental migrations for paper_positions (FX, auto 2R/BE, trailing, journal)

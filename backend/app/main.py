@@ -13,7 +13,7 @@ from pydantic import BaseModel
 from app.config import PROJECT_ROOT, settings
 from app.database import db
 from app.models import HealthResponse
-from app.routers import alerts, macro, portfolio, scanner, settings as settings_router, vision, xray
+from app.routers import alerts, bot, macro, portfolio, scanner, settings as settings_router, vision, xray
 from app.services.ai_service import detect_active_ai_provider
 from app.services.notifications import notification_service
 from app.services.scheduler import start_scheduler, stop_scheduler
@@ -108,6 +108,11 @@ ADMIN_PROTECTED_EXACT = {
     ("POST", "/api/alerts/price"),
     ("POST", "/api/alerts/price/check"),
     ("POST", "/api/scanner/watchlist"),
+    ("PUT", "/api/bot/config"),
+    ("POST", "/api/bot/toggle"),
+    ("POST", "/api/bot/reset"),
+    ("POST", "/api/bot/run-cycle"),
+    ("POST", "/api/bot/test-telegram"),
 }
 
 
@@ -132,6 +137,7 @@ async def optional_password_gate(request: Request, call_next):
             (method, path) in ADMIN_PROTECTED_EXACT
             or (method == "DELETE" and path.startswith("/api/scanner/watchlist/"))
             or (method == "DELETE" and path.startswith("/api/alerts/price/"))
+            or (method == "POST" and path.startswith("/api/bot/positions/"))
         )
         if is_admin_route and not _is_admin_authorized(request):
             return JSONResponse(
@@ -183,6 +189,7 @@ app.include_router(scanner.router)
 app.include_router(xray.router)
 app.include_router(vision.router)
 app.include_router(portfolio.router)
+app.include_router(bot.router)
 app.include_router(alerts.router)
 app.include_router(settings_router.router)
 

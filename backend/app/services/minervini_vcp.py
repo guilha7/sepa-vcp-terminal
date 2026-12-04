@@ -287,9 +287,11 @@ def evaluate_trend_template(
 
 def _extract_swing_contractions(base_df: pd.DataFrame, asset_type: str = "stock") -> tuple[list[dict[str, Any]], str]:
     """
-    ZigZag / Real Swing Pivot detector for Mark Minervini VCP contractions.
-    Automatically adapts to short bases (3 weeks) up to long bases (18 weeks)
-    and returns exact date/price coordinates for direct chart visualization.
+    ZigZag / Real Swing Pivot detector for Mark Minervini VCP contractions:
+    1. Always starts from the HIGHEST PEAK of the current base (ignoring pre-gap / pre-rally oscillations).
+    2. Extracts strictly progressively tightening contractions (T1 > T2 > T3..., e.g. -20% -> -7% -> -6%).
+       If a deeper correction breaks the prior contraction, restarts counting cleanly from that new T1.
+    3. Returns exact date/price coordinates (including low_price of the final valid contraction for real technical stops).
     """
     n = len(base_df)
     if n < 15:
@@ -299,14 +301,11 @@ def _extract_swing_contractions(base_df: pd.DataFrame, asset_type: str = "stock"
     lows = base_df["low"].astype(float).values
     dates = base_df["date"].astype(str).values
 
-    # Locate the starting peak of the consolidation base (highest high in first 80% of window)
-    search_end = max(int(n * 0.80), 5)
+    # Always locate the highest peak of the current base (leaving >= 5 bars for at least 1 swing)
+    search_end = max(n - 5, 5)
     start_peak_idx = int(np.argmax(highs[:search_end]))
-    # If base peak is too close to the end (< 12 bars left), fall back to full base start
-    if n - start_peak_idx < 12:
-        start_peak_idx = 0
 
-    # ZigZag threshold (reversal %)
+    # ZigZag reversal threshold
     rev_pct = 0.025 if asset_type == "stock" else 0.045
 
     pivots: list[tuple[int, str, float]] = [(start_peak_idx, "H", float(highs[start_peak_idx]))]
@@ -334,23 +333,23 @@ def _extract_swing_contractions(base_df: pd.DataFrame, asset_type: str = "stock"
                 extreme_idx = i
                 extreme_val = float(lows[i])
 
-    # Close out the trailing leg if meaningful
+    # Close out trailing leg if meaningful
     if mode == "seeking_low" and extreme_idx > pivots[-1][0]:
         pivots.append((extreme_idx, "L", extreme_val))
     elif mode == "seeking_high" and extreme_idx > pivots[-1][0]:
         pivots.append((extreme_idx, "H", extreme_val))
 
-    # Build Peak -> Trough contraction legs
-    legs: list[dict[str, Any]] = []
+    # Build raw Peak -> Trough legs strictly after start_peak_idx
+    raw_legs: list[dict[str, Any]] = []
     for k in range(len(pivots) - 1):
         i1, kind1, val1 = pivots[k]
         i2, kind2, val2 = pivots[k + 1]
         if kind1 == "H" and kind2 == "L" and val1 > 0 and val2 < val1:
             depth = round((val1 - val2) / val1 * 100.0, 2)
             if depth >= 1.5:
-                legs.append(
+                raw_legs.append(
                     {
-                        "leg": len(legs) + 1,
+                        "leg": len(raw_legs) + 1,
                         "start_date": dates[i1],
                         "end_date": dates[i2],
                         "high_price": _round_price(val1),
@@ -359,40 +358,62 @@ def _extract_swing_contractions(base_df: pd.DataFrame, asset_type: str = "stock"
                     }
                 )
 
-    # Keep the most recent 2..4 legs (Minervini's 2T-4T contractions)
-    if len(legs) >= 2:
-        recent_legs = legs[-4:]
-        for idx, lg in enumerate(recent_legs, start=1):
-            lg["leg"] = idx
-        return recent_legs, "zigzag_swings"
+    # Filter into a strictly progressively tightening chain (T1 > T2 > T3...)
+    # If a later pullback is deeper than the previous contraction, restart T1 at that deeper correction.
+    if raw_legs:
+        chain: list[dict[str, Any]] = [raw_legs[0]]
+        for lg in raw_legs[1:]:
+            if lg["depth_pct"] < chain[-1]["depth_pct"]:
+                chain.append(lg)
+            else:
+                chain = [lg]
+        if len(chain) >= 2:
+            recent_legs = chain[-4:]
+            for idx, lg in enumerate(recent_legs, start=1):
+                lg["leg"] = idx
+            return recent_legs, "zigzag_swings"
 
-    # Fallback: adaptive 3-segment base structure with exact coordinates
-    b_len = len(base_df)
-    cut1 = max(int(b_len * 0.45), 6)
-    cut2 = max(int(b_len * 0.78), cut1 + 5)
-    segs = [base_df.iloc[:cut1], base_df.iloc[cut1:cut2], base_df.iloc[cut2:]]
-    fb_legs: list[dict[str, Any]] = []
-    for idx, seg in enumerate(segs, start=1):
+    # Fallback: slice ONLY from the base's highest peak onward (never before pre-base rallies/gaps)
+    post_peak = base_df.iloc[start_peak_idx:].reset_index(drop=True)
+    b_len = len(post_peak)
+    if b_len < 9:
+        if raw_legs:
+            lg = dict(raw_legs[-1])
+            lg["leg"] = 1
+            return [lg], "zigzag_single"
+        return [], "none"
+
+    cut1 = max(int(b_len * 0.45), 3)
+    cut2 = max(int(b_len * 0.78), cut1 + 3)
+    segs = [post_peak.iloc[:cut1], post_peak.iloc[cut1:cut2], post_peak.iloc[cut2:]]
+    fb_raw: list[dict[str, Any]] = []
+    for seg in segs:
         if seg.empty:
             continue
-        hi_idx = int(seg["high"].astype(float).idxmax())
-        lo_idx = int(seg["low"].astype(float).idxmin())
-        hi_v = float(seg.loc[hi_idx, "high"])
-        lo_v = float(seg.loc[lo_idx, "low"])
+        hi_v = float(seg["high"].astype(float).max())
+        lo_v = float(seg["low"].astype(float).min())
         depth = round((hi_v - lo_v) / hi_v * 100.0, 2) if hi_v > 0 else 0.0
-        s_date = str(seg.iloc[0]["date"])
-        e_date = str(seg.iloc[-1]["date"])
-        fb_legs.append(
+        fb_raw.append(
             {
-                "leg": idx,
-                "start_date": s_date,
-                "end_date": e_date,
+                "leg": len(fb_raw) + 1,
+                "start_date": str(seg.iloc[0]["date"]),
+                "end_date": str(seg.iloc[-1]["date"]),
                 "high_price": _round_price(hi_v),
                 "low_price": _round_price(lo_v),
                 "depth_pct": depth,
             }
         )
-    return fb_legs, "base_segments"
+
+    # Enforce progressively decreasing chain on fallback segments too
+    fb_chain: list[dict[str, Any]] = []
+    for lg in fb_raw:
+        if not fb_chain or lg["depth_pct"] < fb_chain[-1]["depth_pct"]:
+            fb_chain.append(lg)
+        else:
+            fb_chain = [lg]
+    for idx, lg in enumerate(fb_chain, start=1):
+        lg["leg"] = idx
+    return fb_chain, "base_segments"
 
 
 def detect_vcp(df: pd.DataFrame, asset_type: str = "stock") -> dict[str, Any]:
@@ -536,6 +557,13 @@ def detect_vcp(df: pd.DataFrame, asset_type: str = "stock") -> dict[str, Any]:
     else:
         summary = f"Sem VCP clássico formado (swings recentes: {c_str})."
 
+    # True technical support: low of the LAST valid VCP contraction (fallback: last 10 sessions low)
+    last_contraction_low = (
+        float(legs[-1]["low_price"])
+        if legs and legs[-1].get("low_price")
+        else float(lows.iloc[-10:].min())
+    )
+
     return {
         "detected": vcp_detected,
         "detection_method": method,
@@ -550,7 +578,8 @@ def detect_vcp(df: pd.DataFrame, asset_type: str = "stock") -> dict[str, Any]:
         "distance_to_pivot_pct": round(distance_to_pivot_pct, 2),
         "is_extended": is_extended,
         "atr_contracting": bool(atr_contracting),
-        "tight_low": _round_price(float(lows.iloc[-10:].min())),
+        "last_contraction_low": _round_price(last_contraction_low),
+        "tight_low": _round_price(last_contraction_low),
         "quality_score": quality,
         "summary": summary,
     }
@@ -562,30 +591,50 @@ def compute_trade_plan(
     tight_low: Optional[float],
     max_stop_pct: float = 6.0,
 ) -> dict[str, Any]:
-    """Computes pivot entry, tight technical stop-loss capped strictly at <= 6%, and 2R / 3R targets."""
+    """
+    Computes pivot entry and REAL technical stop-loss placed 0.5% below the minimum of the
+    last valid VCP contraction (never a blind percentage stop).
+    Also exposes `technical_stop_price`, `technical_stop_pct`, and `stop_within_7pct` so the
+    Autonomous Bot strictly rejects wide bases (> 7% technical risk).
+    """
     entry_ref = pivot_price if (pivot_price and pivot_price > 0 and price <= pivot_price * 1.03) else price
-    max_stop_pct = min(max_stop_pct, 6.0)
+    max_stop_pct = min(max_stop_pct, 7.0)
 
     if tight_low and 0 < tight_low < entry_ref:
-        raw_stop = tight_low * 0.995
-        raw_stop_pct = (entry_ref - raw_stop) / entry_ref * 100.0
+        real_stop_price = tight_low * 0.995  # 0.5% below the real low of the last valid contraction
+        real_stop_pct = round(((entry_ref - real_stop_price) / entry_ref) * 100.0, 2)
     else:
-        raw_stop_pct = max_stop_pct
+        real_stop_pct = round(max_stop_pct, 2)
+        real_stop_price = entry_ref * (1.0 - real_stop_pct / 100.0)
 
-    stop_pct = round(min(max(raw_stop_pct, 2.5), max_stop_pct), 2)
-    stop_price = entry_ref * (1.0 - stop_pct / 100.0)
-    risk_per_unit = entry_ref - stop_price
+    # Real technical stop is used directly whenever valid (<= max_stop_pct);
+    # when base is too wide (> max_stop_pct), expose exact unclamped technical_stop_* for strict rejection!
+    stop_within_7pct = bool(0.3 <= real_stop_pct <= 7.0)
+    stop_within_6pct = bool(0.3 <= real_stop_pct <= 6.0)
+
+    if real_stop_pct <= max_stop_pct:
+        effective_stop_pct = max(real_stop_pct, 0.5)
+        effective_stop_price = real_stop_price
+    else:
+        effective_stop_pct = round(max_stop_pct, 2)
+        effective_stop_price = entry_ref * (1.0 - effective_stop_pct / 100.0)
+
+    risk_per_unit = entry_ref - effective_stop_price
     target_2r = entry_ref + 2.0 * risk_per_unit
     target_3r = entry_ref + 3.0 * risk_per_unit
 
     return {
         "entry_pivot": _round_price(entry_ref),
-        "stop_loss_price": _round_price(stop_price),
-        "stop_loss_pct": stop_pct,
+        "stop_loss_price": _round_price(effective_stop_price),
+        "stop_loss_pct": round(effective_stop_pct, 2),
+        "technical_stop_price": _round_price(real_stop_price),
+        "technical_stop_pct": real_stop_pct,
+        "stop_within_6pct": stop_within_6pct,
+        "stop_within_7pct": stop_within_7pct,
         "target_2r": _round_price(target_2r),
-        "target_2r_pct": round(stop_pct * 2.0, 2),
+        "target_2r_pct": round(effective_stop_pct * 2.0, 2),
         "target_3r": _round_price(target_3r),
-        "target_3r_pct": round(stop_pct * 3.0, 2),
+        "target_3r_pct": round(effective_stop_pct * 3.0, 2),
     }
 
 

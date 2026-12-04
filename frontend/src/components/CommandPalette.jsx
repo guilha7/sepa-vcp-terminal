@@ -3,6 +3,7 @@ import {
   Activity,
   BarChart3,
   Bell,
+  Bot,
   Camera,
   CornerDownLeft,
   Radar,
@@ -19,6 +20,7 @@ const MODULE_COMMANDS = [
   { id: 'mod-xray', label: 'Raio-X Instantâneo de Ativo', group: 'Módulos', tab: 'xray', icon: BarChart3 },
   { id: 'mod-vision', label: 'Analisador de Prints de Gráficos (Visão IA)', group: 'Módulos', tab: 'vision', icon: Camera },
   { id: 'mod-risk', label: 'Gestão de Risco 6% & Paper Trading + Diário', group: 'Módulos', tab: 'risk', icon: ShieldCheck },
+  { id: 'mod-bot', label: 'Bot Trader Autónomo (Paper Trading 500€ + Telegram)', group: 'Módulos', tab: 'bot', icon: Bot },
   { id: 'mod-settings', label: 'Definições (IA Gemini/Ollama, Capital, Pacotes & Cache)', group: 'Módulos', tab: 'settings', icon: Settings },
   { id: 'act-alerts', label: 'Abrir Central de Alertas (Telegram / Discord / Preço)', group: 'Ações', action: 'alerts', icon: Bell },
 ]
