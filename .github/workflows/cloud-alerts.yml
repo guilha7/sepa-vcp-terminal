@@ -54,6 +54,15 @@ jobs:
       - name: Instalar dependências leves
         run: pip install -r backend/requirements-cloud.txt
 
+      - name: Carregar estado anti-spam da branch isolada alerts-state
+        run: |
+          if git fetch origin alerts-state 2>/dev/null; then
+            git show origin/alerts-state:cloud_state.json > cloud_state.json 2>/dev/null || true
+            echo "cloud_state.json carregado da branch alerts-state."
+          else
+            echo "Branch alerts-state ainda não existe; a usar cloud_state.json inicial."
+          fi
+
       - name: Executar Monitor SEPA/VCP (Alertas + Briefing + Multi-Estratégia)
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -81,14 +90,32 @@ jobs:
           echo "A executar cloud_monitor em modo: $MODE $EXTRA"
           python backend/cloud_monitor.py --mode "$MODE" $EXTRA
 
-      - name: Guardar estado para evitar alertas duplicados
+      - name: Guardar estado anti-spam na branch isolada alerts-state (sem tocar na main)
         run: |
+          if [ ! -f cloud_state.json ]; then
+            echo "Sem ficheiro cloud_state.json para guardar."
+            exit 0
+          fi
+
           git config user.name "sepa-vcp-bot"
           git config user.email "sepa-vcp-bot@users.noreply.github.com"
+
+          cp cloud_state.json /tmp/cloud_state_latest.json
+          git checkout -- cloud_state.json 2>/dev/null || true
+
+          if git ls-remote --exit-code --heads origin alerts-state >/dev/null 2>&1; then
+            git fetch origin alerts-state
+            git checkout -B alerts-state origin/alerts-state
+          else
+            git checkout --orphan alerts-state
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+          cp /tmp/cloud_state_latest.json cloud_state.json
           git add cloud_state.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(cloud): atualizar estado de alertas [skip ci]"
-            git push
+            git commit -m "chore(cloud): atualizar estado de alertas [skip ci] [skip render]"
+            git push origin alerts-state
           else
             echo "Sem alterações em cloud_state.json."
           fi

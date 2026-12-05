@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     scheduler_macro_minutes: int = 15
     scheduler_paper_minutes: int = 10
     scheduler_scan_hours: int = 6
+    bot_auto_start: bool = False
 
     # Risk limits
     default_capital_eur: float = 100.0

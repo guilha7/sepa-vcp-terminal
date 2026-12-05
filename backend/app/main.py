@@ -1,6 +1,8 @@
 import hashlib
 import hmac
 import logging
+import os
+import sys
 import time
 from contextlib import asynccontextmanager
 
@@ -15,6 +17,7 @@ from app.database import db
 from app.models import HealthResponse
 from app.routers import alerts, bot, macro, portfolio, scanner, settings as settings_router, vision, xray
 from app.services.ai_service import detect_active_ai_provider
+from app.services.bot_trader import bot_trader_service
 from app.services.cloud_backup import cloud_backup_service
 from app.services.notifications import notification_service
 from app.services.scheduler import start_scheduler, stop_scheduler
@@ -67,7 +70,14 @@ def _is_admin_authorized(request: Request) -> bool:
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_schema()
-    cloud_backup_service.restore_on_startup()
+    restore_res = cloud_backup_service.restore_on_startup()
+    is_test_env = bool(os.environ.get("PYTEST_CURRENT_TEST") or "pytest" in sys.modules)
+    should_autostart = bool(settings.bot_auto_start or os.environ.get("RENDER", "").lower() == "true")
+    if should_autostart and not is_test_env and not restore_res.get("restored"):
+        cfg = bot_trader_service.get_config()
+        if not cfg.get("enabled") and cloud_backup_service._is_local_db_fresh():
+            bot_trader_service.update_config({"enabled": True})
+            logging.getLogger(__name__).info("[Bot] Auto-start ativado em produção (RENDER/BOT_AUTO_START).")
     load_persisted_settings()
     start_scheduler()
     yield

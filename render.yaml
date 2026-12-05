@@ -10,6 +10,8 @@ services:
         value: auto
       - key: SCHEDULER_ENABLED
         value: "true"
+      - key: BOT_AUTO_START
+        value: "true"
       - key: DEFAULT_CAPITAL_EUR
         value: "100.0"
       - key: DEFAULT_STOP_LOSS_PCT
