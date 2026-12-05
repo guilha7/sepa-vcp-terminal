@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-05T22:11:47.823186+00:00",
-  "content_hash": "11c60cb963836b510521ce10aa38e243055e384baf126c05c6025dad3645bebe",
+  "exported_at_utc": "2026-12-05T22:26:47.821390+00:00",
+  "content_hash": "e224c421532896eb267155e2b9e17a9eb93e8c072d16bf676ba5bed3514ef47d",
   "tables": {
     "bot_config": [
       {
@@ -18,11 +18,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796507878.2331913,
+        "last_cycle_at": 1796508734.921741,
         "last_stock_cycle_at": 1796507878.2331913,
-        "last_crypto_cycle_at": 1796507878.2331913,
-        "last_monitor_at": 1796508707.751108,
-        "updated_at": 1796507878.2331913
+        "last_crypto_cycle_at": 1796508734.921741,
+        "last_monitor_at": 1796509307.7440152,
+        "updated_at": 1796508734.921741
       }
     ],
     "bot_positions": [],
@@ -35,7 +35,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796508707.7542505
+        "updated_at": 1796509591.5330667
       }
     ],
     "bot_decision_log": [
@@ -602,7 +602,7 @@
       {
         "key": "last_macro_regime",
         "value": "RISK_OFF",
-        "updated_at": 1796507842.2140105
+        "updated_at": 1796508734.8830428
       }
     ]
   }
