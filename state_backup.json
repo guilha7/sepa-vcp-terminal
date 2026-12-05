@@ -1,0 +1,593 @@
+{
+  "schema_version": 1,
+  "exported_at_utc": "2026-12-05T21:56:53.741338+00:00",
+  "content_hash": "0cf854cede8f916e880fda3d0987c8a6bde1fffb33350605a4d1a3adaedcd918",
+  "tables": {
+    "bot_config": [
+      {
+        "id": 1,
+        "enabled": 1,
+        "initial_capital_eur": 500.0,
+        "cash_eur": 500.0,
+        "max_positions": 7,
+        "max_stop_pct": 7.0,
+        "slippage_fee_pct": 0.15,
+        "trailing_ma_mode": "EMA10",
+        "cooldown_days": 5,
+        "min_vcp_score": 65.0,
+        "allow_red_macro_test_mode": 0,
+        "max_positions_per_sector": 2,
+        "max_crypto_positions": 3,
+        "last_cycle_at": null,
+        "last_stock_cycle_at": null,
+        "last_crypto_cycle_at": null,
+        "last_monitor_at": null,
+        "updated_at": 1796507807.7338986
+      }
+    ],
+    "bot_positions": [],
+    "bot_trades_history": [],
+    "bot_equity_history": [],
+    "bot_decision_log": [
+      {
+        "id": 1,
+        "ticker": "SYSTEM",
+        "asset_type": "stock",
+        "decision": "SYSTEM",
+        "reason": "Estado do Bot alterado para LIGADO (Autónomo).",
+        "macro_regime": "",
+        "price": null,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796507807.7345045
+      }
+    ],
+    "paper_positions": [],
+    "price_alerts": [],
+    "watchlist": [
+      {
+        "ticker": "NVDA",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "AAPL",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "MSFT",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "AMZN",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "META",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "GOOGL",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "TSLA",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "AVGO",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "NFLX",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "AMD",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "PLTR",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "CRWD",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "PANW",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "NOW",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ANET",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "APP",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "SPOT",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "UBER",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "SHOP",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "MELI",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "LLY",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ISRG",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "VRT",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "GE",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "GEV",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ETN",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "COST",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "WMT",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "JPM",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "GS",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "AXP",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "V",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "MA",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "BKNG",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "HWM",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "AXON",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "DECK",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "CAVA",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "CELH",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "DUOL",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "COIN",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "HOOD",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "MSTR",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ARM",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "TSM",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ASML",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "KLAC",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "LRCX",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "MRVL",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "SMCI",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ORCL",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "CRM",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ADBE",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "INTU",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "FTNT",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "NET",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "DDOG",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "SNOW",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "MDB",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "TTD",
+        "asset_type": "stock",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "BTC-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ETH-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "SOL-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "BNB-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "XRP-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ADA-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "DOGE-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "TRX-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "AVAX-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "LINK-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "SUI-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "TON-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "SHIB-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "DOT-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "BCH-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "LTC-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "NEAR-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "UNI-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "APT-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ICP-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "PEPE-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "RENDER-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "TAO-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "FET-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "AAVE-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ARB-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "OP-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "INJ-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "ATOM-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      },
+      {
+        "ticker": "HBAR-USD",
+        "asset_type": "crypto",
+        "enabled": 1,
+        "added_at": 1796507797.7551548
+      }
+    ],
+    "app_state": []
+  }
+}
