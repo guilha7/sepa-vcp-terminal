@@ -144,15 +144,15 @@ class GitHubCloudBackupService:
             bot_hist = conn.execute("SELECT COUNT(*) FROM bot_trades_history").fetchone()[0]
             paper_cnt = conn.execute("SELECT COUNT(*) FROM paper_positions").fetchone()[0]
             alerts_cnt = conn.execute("SELECT COUNT(*) FROM price_alerts").fetchone()[0]
-            cfg_row = conn.execute("SELECT * FROM bot_config WHERE id = 1").fetchone()
-            cfg = dict(cfg_row) if cfg_row else {}
+            cfg_rows = [dict(r) for r in conn.execute("SELECT * FROM bot_config").fetchall()]
 
         if bot_pos > 0 or bot_hist > 0 or paper_cnt > 0 or alerts_cnt > 0:
             return False
-        if cfg.get("last_cycle_at") is not None or int(cfg.get("enabled") or 0) == 1:
-            return False
-        if abs(float(cfg.get("cash_eur", 500.0)) - float(cfg.get("initial_capital_eur", 500.0))) > 0.01:
-            return False
+        for cfg in cfg_rows:
+            if cfg.get("last_cycle_at") is not None or int(cfg.get("enabled") or 0) == 1:
+                return False
+            if abs(float(cfg.get("cash_eur", 500.0)) - float(cfg.get("initial_capital_eur", 500.0))) > 0.01:
+                return False
         return True
 
     def export_state_snapshot(self) -> tuple[dict[str, Any], str]:
@@ -162,7 +162,7 @@ class GitHubCloudBackupService:
             for tbl in BACKUP_TABLES:
                 if tbl == "bot_decision_log":
                     rows = conn.execute(
-                        "SELECT * FROM bot_decision_log ORDER BY created_at DESC LIMIT 500"
+                        "SELECT * FROM bot_decision_log ORDER BY created_at DESC LIMIT 800"
                     ).fetchall()
                     tables_data[tbl] = [dict(r) for r in reversed(rows)]
                 elif tbl == "app_state":
@@ -227,12 +227,22 @@ class GitHubCloudBackupService:
                     restored_counts[tbl] = cnt
                     continue
 
-                # Replace table contents transactionally
+                # Replace table contents transactionally (upgrade legacy single-bot rows seamlessly to 'minervini')
                 conn.execute(f"DELETE FROM {tbl}")
                 cnt = 0
-                for row in rows:
-                    if not isinstance(row, dict):
+                is_bot_tbl = tbl in (
+                    "bot_config",
+                    "bot_positions",
+                    "bot_trades_history",
+                    "bot_equity_history",
+                    "bot_decision_log",
+                )
+                for raw_row in rows:
+                    if not isinstance(raw_row, dict):
                         continue
+                    row = dict(raw_row)
+                    if is_bot_tbl and "bot_id" in live_col_set and not row.get("bot_id"):
+                        row["bot_id"] = "minervini"
                     cols = [c for c in row.keys() if c in live_col_set]
                     if not cols:
                         continue
@@ -245,16 +255,23 @@ class GitHubCloudBackupService:
                     cnt += 1
                 restored_counts[tbl] = cnt
 
-            # Guarantee bot_config singleton exists even if snapshot omitted it
-            if not conn.execute("SELECT id FROM bot_config WHERE id = 1").fetchone():
+            # Guarantee all 4 bot_config rows exist even if restoring a legacy single-bot snapshot
+            now_seed = time.time()
+            for bid, max_st, tr_ma, min_sc in (
+                ("minervini", 7.0, "EMA10", 65.0),
+                ("qullamaggie", 7.5, "SMA10", 50.0),
+                ("institucional", 7.0, "EMA10_2D", 55.0),
+                ("weinstein_squeeze", 7.0, "SMA50", 55.0),
+            ):
                 conn.execute(
                     """
-                    INSERT INTO bot_config (
-                        id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
-                        slippage_fee_pct, trailing_ma_mode, cooldown_days, min_vcp_score, updated_at
-                    ) VALUES (1, 0, 500.0, 500.0, 7, 7.0, 0.15, 'EMA10', 5, 65.0, ?)
+                    INSERT OR IGNORE INTO bot_config (
+                        bot_id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
+                        slippage_fee_pct, trailing_ma_mode, partial_exit_pct, cooldown_days,
+                        min_vcp_score, max_positions_per_sector, max_crypto_positions, updated_at
+                    ) VALUES (?, 0, 500.0, 500.0, 7, ?, 0.15, ?, 50.0, 5, ?, 2, 3, ?)
                     """,
-                    (time.time(),),
+                    (bid, max_st, tr_ma, min_sc, now_seed),
                 )
 
         return restored_counts

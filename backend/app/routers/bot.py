@@ -1,101 +1,162 @@
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.services.bot_strategies import BOT_META, validate_bot_id
 from app.services.bot_trader import bot_trader_service
 from app.services.cloud_backup import cloud_backup_service
 from app.services.notifications import notification_service
 
-router = APIRouter(prefix="/api/bot", tags=["Bot Trader Autónomo"])
+router = APIRouter(prefix="/api/bot", tags=["Bot Trader Autónomo (Arena 4 Estratégias)"])
 
 
 class BotConfigUpdateRequest(BaseModel):
+    bot_id: Optional[str] = None
     enabled: Optional[bool] = None
     slippage_fee_pct: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     trailing_ma_mode: Optional[str] = None
-    max_stop_pct: Optional[float] = Field(default=None, ge=2.0, le=7.0)
+    partial_exit_pct: Optional[float] = Field(default=None, ge=25.0, le=75.0)
+    max_stop_pct: Optional[float] = Field(default=None, ge=2.0, le=8.0)
     cooldown_days: Optional[int] = Field(default=None, ge=0, le=30)
-    min_vcp_score: Optional[float] = Field(default=None, ge=40.0, le=95.0)
+    min_vcp_score: Optional[float] = Field(default=None, ge=30.0, le=95.0)
     max_positions: Optional[int] = Field(default=None, ge=1, le=15)
     max_positions_per_sector: Optional[int] = Field(default=None, ge=1, le=7)
     max_crypto_positions: Optional[int] = Field(default=None, ge=1, le=7)
 
 
 class BotToggleRequest(BaseModel):
+    bot_id: Optional[str] = None
     enabled: Optional[bool] = None
 
 
+class BotToggleAllRequest(BaseModel):
+    enabled: bool
+
+
 class BotResetRequest(BaseModel):
+    bot_id: Optional[str] = None
     initial_capital_eur: float = Field(default=500.0, ge=50.0, le=1_000_000.0)
 
 
 class BotRunCycleRequest(BaseModel):
+    bot_id: Optional[str] = None  # None or 'all' => all 4 bots in 1 shared fetch
     asset_type: Optional[str] = None
     ignore_market_hours: bool = False
 
 
+def _resolve_bot_id(body_bot_id: Optional[str], query_bot_id: Optional[str]) -> str:
+    raw = body_bot_id or query_bot_id or "minervini"
+    try:
+        return validate_bot_id(raw)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/arena")
+def get_bot_arena():
+    return bot_trader_service.get_arena_dashboard()
+
+
 @router.get("/dashboard")
-def get_bot_dashboard():
-    return bot_trader_service.get_dashboard()
+def get_bot_dashboard(bot_id: str = Query(default="minervini")):
+    bid = _resolve_bot_id(None, bot_id)
+    return bot_trader_service.get_dashboard(bot_id=bid)
 
 
 @router.put("/config")
-def update_bot_config(payload: BotConfigUpdateRequest):
+def update_bot_config(payload: BotConfigUpdateRequest, bot_id: Optional[str] = Query(default=None)):
+    bid = _resolve_bot_id(payload.bot_id, bot_id)
+    updates = payload.model_dump(exclude_none=True, exclude={"bot_id"})
     try:
-        cfg = bot_trader_service.update_config(payload.model_dump(exclude_none=True))
+        cfg = bot_trader_service.update_config(updates, bot_id=bid)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {
         "status": "ok",
-        "config": {
-            **cfg,
-            "enabled": bool(cfg["enabled"]),
-        },
-        "dashboard": bot_trader_service.get_dashboard(),
+        "bot_id": bid,
+        "config": {**cfg, "enabled": bool(cfg["enabled"])},
+        "dashboard": bot_trader_service.get_dashboard(bot_id=bid),
+        "arena": bot_trader_service.get_arena_dashboard(),
     }
 
 
 @router.post("/toggle")
-def toggle_bot(payload: Optional[BotToggleRequest] = None):
-    cur = bot_trader_service.get_config()
+def toggle_bot(payload: Optional[BotToggleRequest] = None, bot_id: Optional[str] = Query(default=None)):
+    bid = _resolve_bot_id(payload.bot_id if payload else None, bot_id)
+    cur = bot_trader_service.get_config(bot_id=bid)
     if payload is not None and payload.enabled is not None:
         target = bool(payload.enabled)
     else:
         target = not bool(cur["enabled"])
-    cfg = bot_trader_service.update_config({"enabled": target})
+    cfg = bot_trader_service.update_config({"enabled": target}, bot_id=bid)
     return {
         "status": "ok",
+        "bot_id": bid,
         "enabled": bool(cfg["enabled"]),
-        "dashboard": bot_trader_service.get_dashboard(),
+        "dashboard": bot_trader_service.get_dashboard(bot_id=bid),
+        "arena": bot_trader_service.get_arena_dashboard(),
+    }
+
+
+@router.post("/toggle-all")
+def toggle_all_bots(payload: BotToggleAllRequest):
+    arena = bot_trader_service.toggle_all_bots(enabled=payload.enabled)
+    return {
+        "status": "ok",
+        "enabled": bool(payload.enabled),
+        "arena": arena,
     }
 
 
 @router.post("/reset")
-def reset_bot_portfolio(payload: Optional[BotResetRequest] = None):
+def reset_bot_portfolio(payload: Optional[BotResetRequest] = None, bot_id: Optional[str] = Query(default=None)):
+    bid = _resolve_bot_id(payload.bot_id if payload else None, bot_id)
     cap = payload.initial_capital_eur if payload is not None else 500.0
-    bot_trader_service.reset_portfolio(initial_capital_eur=cap)
+    dash = bot_trader_service.reset_portfolio(initial_capital_eur=cap, bot_id=bid)
     return {
         "status": "ok",
-        "dashboard": bot_trader_service.get_dashboard(),
+        "bot_id": bid,
+        "dashboard": dash,
+        "arena": bot_trader_service.get_arena_dashboard(),
     }
 
 
 @router.post("/run-cycle")
-def run_bot_cycle_manual(payload: Optional[BotRunCycleRequest] = None):
+def run_bot_cycle_manual(payload: Optional[BotRunCycleRequest] = None, bot_id: Optional[str] = Query(default=None)):
+    req_bid = (payload.bot_id if payload else None) or bot_id
     asset_type = payload.asset_type if payload is not None else None
     ignore_hours = payload.ignore_market_hours if payload is not None else False
     if asset_type not in (None, "stock", "crypto"):
         raise HTTPException(status_code=400, detail="asset_type inválido (usa 'stock', 'crypto' ou null).")
+
+    if not req_bid or req_bid.strip().lower() == "all":
+        res = bot_trader_service.run_arena_cycle(
+            asset_type=asset_type,
+            respect_market_hours=not ignore_hours,
+            force_when_paused=True,
+        )
+        return {
+            "status": "ok",
+            "mode": "arena",
+            "result": res,
+            "arena": bot_trader_service.get_arena_dashboard(),
+        }
+
+    bid = _resolve_bot_id(req_bid, None)
     res = bot_trader_service.run_trading_cycle(
         asset_type=asset_type,
         respect_market_hours=not ignore_hours,
         force_when_paused=True,
+        bot_id=bid,
     )
     return {
         "status": "ok",
+        "mode": "single",
+        "bot_id": bid,
         "result": res,
-        "dashboard": bot_trader_service.get_dashboard(),
+        "dashboard": bot_trader_service.get_dashboard(bot_id=bid),
+        "arena": bot_trader_service.get_arena_dashboard(),
     }
 
 
@@ -105,15 +166,20 @@ def manual_close_bot_position(position_id: int):
         closed = bot_trader_service.manual_close_position(position_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    bid = closed.get("bot_id") or "minervini"
     return {
         "status": "ok",
+        "bot_id": bid,
         "closed_trade": closed,
-        "dashboard": bot_trader_service.get_dashboard(),
+        "dashboard": bot_trader_service.get_dashboard(bot_id=bid),
+        "arena": bot_trader_service.get_arena_dashboard(),
     }
 
 
 @router.post("/test-telegram")
-def test_bot_telegram():
+def test_bot_telegram(bot_id: str = Query(default="minervini")):
+    bid = _resolve_bot_id(None, bot_id)
+    meta = BOT_META[bid]
     channels = notification_service.get_channel_status()
     if not channels["telegram_configured"]:
         return {
@@ -126,15 +192,15 @@ def test_bot_telegram():
             ),
         }
 
-    dash = bot_trader_service.get_dashboard()
+    dash = bot_trader_service.get_dashboard(bot_id=bid)
     m = dash["metrics"]
     cfg = dash["config"]
     state_str = "ATIVO" if cfg["enabled"] else "PAUSADO"
     sent = notification_service.dispatch(
-        title="Teste Bot Trader Autónomo (SEPA/VCP)",
+        title=f"{meta['emoji']} {meta['tg_prefix']} Teste Arena Bot Trader",
         message=(
             f"Ligação Telegram confirmada!\n"
-            f"Estado: {state_str} | Trailing: {cfg['trailing_ma_mode']} | Slippage: {cfg['slippage_fee_pct']:.2f}%\n"
+            f"Bot: {meta['label']} | Estado: {state_str} | Trailing: {cfg['trailing_ma_mode']}\n"
             f"Equity: {m['equity_eur']:.2f}€ | Saldo: {m['cash_eur']:.2f}€ | Posições: {m['open_positions_count']}/{m['max_positions']}"
         ),
         level="info",
@@ -169,9 +235,10 @@ def trigger_cloud_backup_sync():
         "status": res.get("status", "error"),
         "result": res,
         "cloud_backup": cloud_backup_service.get_status(),
-        "dashboard": bot_trader_service.get_dashboard(),
+        "dashboard": bot_trader_service.get_dashboard("minervini"),
+        "arena": bot_trader_service.get_arena_dashboard(),
         "message": (
-            f"Backup cloud guardado na branch '{cloud_backup_service.branch}' com sucesso!"
+            f"Backup cloud dos 4 bots guardado na branch '{cloud_backup_service.branch}' com sucesso!"
             if res.get("status") == "ok"
             else f"Falha no backup cloud: {res.get('error', 'erro desconhecido')}"
         ),
@@ -191,9 +258,10 @@ def trigger_cloud_backup_restore():
         "status": res.get("status", "error"),
         "result": res,
         "cloud_backup": cloud_backup_service.get_status(),
-        "dashboard": bot_trader_service.get_dashboard(),
+        "dashboard": bot_trader_service.get_dashboard("minervini"),
+        "arena": bot_trader_service.get_arena_dashboard(),
         "message": (
-            "Estado restaurado a partir do backup cloud com sucesso!"
+            "Estado dos 4 bots restaurado a partir do backup cloud com sucesso!"
             if res.get("restored")
             else (
                 "Nenhum backup cloud encontrado ainda na branch de backup."

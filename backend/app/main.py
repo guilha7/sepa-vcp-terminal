@@ -123,6 +123,7 @@ ADMIN_PROTECTED_EXACT = {
     ("POST", "/api/scanner/watchlist"),
     ("PUT", "/api/bot/config"),
     ("POST", "/api/bot/toggle"),
+    ("POST", "/api/bot/toggle-all"),
     ("POST", "/api/bot/reset"),
     ("POST", "/api/bot/run-cycle"),
     ("POST", "/api/bot/test-telegram"),

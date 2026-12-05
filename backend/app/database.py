@@ -130,7 +130,7 @@ class Database:
                 );
 
                 CREATE TABLE IF NOT EXISTS bot_config (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    bot_id TEXT PRIMARY KEY,
                     enabled INTEGER NOT NULL DEFAULT 0,
                     initial_capital_eur REAL NOT NULL DEFAULT 500.0,
                     cash_eur REAL NOT NULL DEFAULT 500.0,
@@ -138,6 +138,7 @@ class Database:
                     max_stop_pct REAL NOT NULL DEFAULT 7.0,
                     slippage_fee_pct REAL NOT NULL DEFAULT 0.15,
                     trailing_ma_mode TEXT NOT NULL DEFAULT 'EMA10',
+                    partial_exit_pct REAL NOT NULL DEFAULT 50.0,
                     cooldown_days INTEGER NOT NULL DEFAULT 5,
                     min_vcp_score REAL NOT NULL DEFAULT 65.0,
                     allow_red_macro_test_mode INTEGER NOT NULL DEFAULT 0,
@@ -152,8 +153,10 @@ class Database:
 
                 CREATE TABLE IF NOT EXISTS bot_positions (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    ticker TEXT NOT NULL UNIQUE,
+                    bot_id TEXT NOT NULL DEFAULT 'minervini',
+                    ticker TEXT NOT NULL,
                     asset_type TEXT NOT NULL CHECK(asset_type IN ('stock', 'crypto')),
+                    setup_type TEXT NOT NULL DEFAULT 'VCP',
                     currency TEXT NOT NULL DEFAULT 'USD',
                     fx_rate_eurusd REAL NOT NULL DEFAULT 1.0,
                     entry_price REAL NOT NULL,
@@ -176,22 +179,28 @@ class Database:
                     partial_2r_at REAL,
                     breakeven_price REAL NOT NULL,
                     trailing_ma_value REAL,
+                    hold_8w_rule_active INTEGER NOT NULL DEFAULT 0,
+                    consecutive_ma_closes_below INTEGER NOT NULL DEFAULT 0,
+                    last_trailing_check_date TEXT DEFAULT '',
                     unrealized_pnl_eur REAL NOT NULL DEFAULT 0.0,
                     unrealized_pnl_pct REAL NOT NULL DEFAULT 0.0,
                     vcp_score REAL NOT NULL DEFAULT 0.0,
                     priority_score REAL NOT NULL DEFAULT 0.0,
                     sector TEXT NOT NULL DEFAULT 'Outro',
-                    macro_regime TEXT NOT NULL DEFAULT 'VERDE',
+                    macro_regime TEXT NOT NULL DEFAULT '',
                     entry_reason TEXT NOT NULL DEFAULT '',
                     entry_snapshot_json TEXT NOT NULL DEFAULT '{}',
                     opened_at REAL NOT NULL,
-                    updated_at REAL NOT NULL
+                    updated_at REAL NOT NULL,
+                    UNIQUE(bot_id, ticker)
                 );
 
                 CREATE TABLE IF NOT EXISTS bot_trades_history (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    bot_id TEXT NOT NULL DEFAULT 'minervini',
                     ticker TEXT NOT NULL,
                     asset_type TEXT NOT NULL,
+                    setup_type TEXT NOT NULL DEFAULT 'VCP',
                     currency TEXT NOT NULL DEFAULT 'USD',
                     fx_rate_eurusd REAL NOT NULL DEFAULT 1.0,
                     entry_price REAL NOT NULL,
@@ -204,6 +213,7 @@ class Database:
                     partial_2r_taken INTEGER NOT NULL DEFAULT 0,
                     partial_2r_price REAL,
                     partial_2r_pnl_eur REAL NOT NULL DEFAULT 0.0,
+                    hold_8w_rule_active INTEGER NOT NULL DEFAULT 0,
                     net_pnl_eur REAL NOT NULL,
                     net_pnl_pct REAL NOT NULL,
                     fees_eur REAL NOT NULL DEFAULT 0.0,
@@ -221,20 +231,22 @@ class Database:
                     closed_at REAL NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_bot_trades_closed ON bot_trades_history(closed_at DESC);
-                CREATE INDEX IF NOT EXISTS idx_bot_trades_cooldown ON bot_trades_history(ticker, exit_type, closed_at DESC);
 
                 CREATE TABLE IF NOT EXISTS bot_equity_history (
-                    date TEXT PRIMARY KEY,
+                    bot_id TEXT NOT NULL DEFAULT 'minervini',
+                    date TEXT NOT NULL,
                     equity_eur REAL NOT NULL,
                     cash_eur REAL NOT NULL,
                     invested_eur REAL NOT NULL,
                     open_positions INTEGER NOT NULL DEFAULT 0,
                     cumulative_pnl_eur REAL NOT NULL DEFAULT 0.0,
-                    updated_at REAL NOT NULL
+                    updated_at REAL NOT NULL,
+                    PRIMARY KEY (bot_id, date)
                 );
 
                 CREATE TABLE IF NOT EXISTS bot_decision_log (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    bot_id TEXT NOT NULL DEFAULT 'minervini',
                     ticker TEXT NOT NULL,
                     asset_type TEXT NOT NULL DEFAULT 'stock',
                     decision TEXT NOT NULL,
@@ -252,36 +264,38 @@ class Database:
                 """
             )
 
-            # Seed default bot_config singleton row (500€ initial capital, paused by default)
+            # --- Safe idempotent Multi-Bot SQLite Migrations (preserves 100% of legacy 'minervini' data!) ---
+            self._migrate_bot_tables_to_multi_bot(conn)
+
+            # Seed default bot_config rows for all 4 autonomous bots (500€ isolated portfolio each)
             now_seed = time.time()
-            conn.execute(
+            default_bots = [
+                ("minervini", 0, 500.0, 500.0, 7, 7.0, 0.15, "EMA10", 50.0, 5, 65.0, 2, 3, now_seed),
+                ("qullamaggie", 0, 500.0, 500.0, 7, 7.5, 0.15, "SMA10", 50.0, 5, 50.0, 2, 3, now_seed),
+                ("institucional", 0, 500.0, 500.0, 7, 7.0, 0.15, "EMA10_2D", 50.0, 5, 55.0, 2, 3, now_seed),
+                ("weinstein_squeeze", 0, 500.0, 500.0, 7, 7.0, 0.15, "SMA50", 50.0, 5, 55.0, 2, 3, now_seed),
+            ]
+            conn.executemany(
                 """
                 INSERT OR IGNORE INTO bot_config (
-                    id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
-                    slippage_fee_pct, trailing_ma_mode, cooldown_days, min_vcp_score, updated_at
-                ) VALUES (1, 0, 500.0, 500.0, 7, 7.0, 0.15, 'EMA10', 5, 65.0, ?)
+                    bot_id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
+                    slippage_fee_pct, trailing_ma_mode, partial_exit_pct, cooldown_days,
+                    min_vcp_score, max_positions_per_sector, max_crypto_positions, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
-                (now_seed,),
+                default_bots,
             )
 
-            # Safe incremental migrations for Bot Trader tables (Red Test Mode, Sector & Priority Score)
-            bot_cfg_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bot_config)").fetchall()}
-            for col_name, col_def in [
-                ("allow_red_macro_test_mode", "INTEGER NOT NULL DEFAULT 0"),
-                ("max_positions_per_sector", "INTEGER NOT NULL DEFAULT 2"),
-                ("max_crypto_positions", "INTEGER NOT NULL DEFAULT 3"),
-            ]:
-                if col_name not in bot_cfg_cols:
-                    conn.execute(f"ALTER TABLE bot_config ADD COLUMN {col_name} {col_def}")
-
-            for tbl_name in ("bot_positions", "bot_trades_history"):
-                t_cols = {r["name"] for r in conn.execute(f"PRAGMA table_info({tbl_name})").fetchall()}
-                for col_name, col_def in [
-                    ("sector", "TEXT NOT NULL DEFAULT 'Outro'"),
-                    ("priority_score", "REAL NOT NULL DEFAULT 0.0"),
-                ]:
-                    if col_name not in t_cols:
-                        conn.execute(f"ALTER TABLE {tbl_name} ADD COLUMN {col_name} {col_def}")
+            # Composite indexes for fast multi-bot queries
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_positions_bot ON bot_positions(bot_id, opened_at DESC)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_trades_bot_closed ON bot_trades_history(bot_id, closed_at DESC)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_bot_trades_bot_cooldown ON bot_trades_history(bot_id, ticker, exit_type, closed_at DESC)"
+            )
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_bot_log_bot_time ON bot_decision_log(bot_id, created_at DESC)")
+            conn.execute(
+                "CREATE INDEX IF NOT EXISTS idx_bot_log_bot_dedup ON bot_decision_log(bot_id, ticker, decision, created_at DESC)"
+            )
 
             # Safe incremental migrations for paper_positions (FX, auto 2R/BE, trailing, journal)
             existing_cols = {
@@ -318,6 +332,214 @@ class Database:
                     "INSERT OR IGNORE INTO watchlist (ticker, asset_type, enabled, added_at) VALUES (?, ?, ?, ?)",
                     rows,
                 )
+
+    def _migrate_bot_tables_to_multi_bot(self, conn: sqlite3.Connection) -> None:
+        """
+        Idempotently upgrades legacy single-bot tables (where bot_config had id=1,
+        bot_positions had ticker UNIQUE, and bot_equity_history had date PRIMARY KEY)
+        to the 4-Bot Arena schema while preserving 100% of existing 'minervini' rows.
+        """
+        # 1. bot_config: rebuild if legacy `id` PK without `bot_id`
+        cfg_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bot_config)").fetchall()}
+        if "bot_id" not in cfg_cols:
+            legacy_rows = [dict(r) for r in conn.execute("SELECT * FROM bot_config").fetchall()]
+            conn.execute("DROP TABLE bot_config")
+            conn.execute(
+                """
+                CREATE TABLE bot_config (
+                    bot_id TEXT PRIMARY KEY,
+                    enabled INTEGER NOT NULL DEFAULT 0,
+                    initial_capital_eur REAL NOT NULL DEFAULT 500.0,
+                    cash_eur REAL NOT NULL DEFAULT 500.0,
+                    max_positions INTEGER NOT NULL DEFAULT 7,
+                    max_stop_pct REAL NOT NULL DEFAULT 7.0,
+                    slippage_fee_pct REAL NOT NULL DEFAULT 0.15,
+                    trailing_ma_mode TEXT NOT NULL DEFAULT 'EMA10',
+                    partial_exit_pct REAL NOT NULL DEFAULT 50.0,
+                    cooldown_days INTEGER NOT NULL DEFAULT 5,
+                    min_vcp_score REAL NOT NULL DEFAULT 65.0,
+                    allow_red_macro_test_mode INTEGER NOT NULL DEFAULT 0,
+                    max_positions_per_sector INTEGER NOT NULL DEFAULT 2,
+                    max_crypto_positions INTEGER NOT NULL DEFAULT 3,
+                    last_cycle_at REAL,
+                    last_stock_cycle_at REAL,
+                    last_crypto_cycle_at REAL,
+                    last_monitor_at REAL,
+                    updated_at REAL NOT NULL
+                )
+                """
+            )
+            for row in legacy_rows:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO bot_config (
+                        bot_id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
+                        slippage_fee_pct, trailing_ma_mode, partial_exit_pct, cooldown_days,
+                        min_vcp_score, allow_red_macro_test_mode, max_positions_per_sector,
+                        max_crypto_positions, last_cycle_at, last_stock_cycle_at,
+                        last_crypto_cycle_at, last_monitor_at, updated_at
+                    ) VALUES ('minervini', ?, ?, ?, ?, ?, ?, ?, 50.0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        int(row.get("enabled") or 0),
+                        float(row.get("initial_capital_eur") or 500.0),
+                        float(row.get("cash_eur") or 500.0),
+                        int(row.get("max_positions") or 7),
+                        float(row.get("max_stop_pct") or 7.0),
+                        float(row.get("slippage_fee_pct") or 0.15),
+                        str(row.get("trailing_ma_mode") or "EMA10"),
+                        int(row.get("cooldown_days") or 5),
+                        float(row.get("min_vcp_score") or 65.0),
+                        int(row.get("allow_red_macro_test_mode") or 0),
+                        int(row.get("max_positions_per_sector") or 2),
+                        int(row.get("max_crypto_positions") or 3),
+                        row.get("last_cycle_at"),
+                        row.get("last_stock_cycle_at"),
+                        row.get("last_crypto_cycle_at"),
+                        row.get("last_monitor_at"),
+                        float(row.get("updated_at") or time.time()),
+                    ),
+                )
+        else:
+            for col_name, col_def in [
+                ("allow_red_macro_test_mode", "INTEGER NOT NULL DEFAULT 0"),
+                ("max_positions_per_sector", "INTEGER NOT NULL DEFAULT 2"),
+                ("max_crypto_positions", "INTEGER NOT NULL DEFAULT 3"),
+                ("partial_exit_pct", "REAL NOT NULL DEFAULT 50.0"),
+            ]:
+                if col_name not in cfg_cols:
+                    conn.execute(f"ALTER TABLE bot_config ADD COLUMN {col_name} {col_def}")
+
+        # 2. bot_positions: rebuild if legacy `ticker UNIQUE` without `bot_id`
+        pos_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bot_positions)").fetchall()}
+        if "bot_id" not in pos_cols:
+            legacy_pos = [dict(r) for r in conn.execute("SELECT * FROM bot_positions").fetchall()]
+            conn.execute("DROP TABLE bot_positions")
+            conn.execute(
+                """
+                CREATE TABLE bot_positions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    bot_id TEXT NOT NULL DEFAULT 'minervini',
+                    ticker TEXT NOT NULL,
+                    asset_type TEXT NOT NULL CHECK(asset_type IN ('stock', 'crypto')),
+                    setup_type TEXT NOT NULL DEFAULT 'VCP',
+                    currency TEXT NOT NULL DEFAULT 'USD',
+                    fx_rate_eurusd REAL NOT NULL DEFAULT 1.0,
+                    entry_price REAL NOT NULL,
+                    raw_entry_price REAL NOT NULL,
+                    entry_cost_eur REAL NOT NULL,
+                    fees_eur REAL NOT NULL DEFAULT 0.0,
+                    quantity REAL NOT NULL,
+                    initial_quantity REAL NOT NULL,
+                    allocated_eur REAL NOT NULL,
+                    initial_stop_price REAL NOT NULL,
+                    current_stop_price REAL NOT NULL,
+                    initial_risk_pct REAL NOT NULL,
+                    initial_risk_eur REAL NOT NULL,
+                    target_2r_price REAL NOT NULL,
+                    current_price REAL NOT NULL,
+                    partial_2r_taken INTEGER NOT NULL DEFAULT 0,
+                    partial_2r_price REAL,
+                    partial_2r_pnl_eur REAL NOT NULL DEFAULT 0.0,
+                    partial_2r_proceeds_eur REAL NOT NULL DEFAULT 0.0,
+                    partial_2r_at REAL,
+                    breakeven_price REAL NOT NULL,
+                    trailing_ma_value REAL,
+                    hold_8w_rule_active INTEGER NOT NULL DEFAULT 0,
+                    consecutive_ma_closes_below INTEGER NOT NULL DEFAULT 0,
+                    last_trailing_check_date TEXT DEFAULT '',
+                    unrealized_pnl_eur REAL NOT NULL DEFAULT 0.0,
+                    unrealized_pnl_pct REAL NOT NULL DEFAULT 0.0,
+                    vcp_score REAL NOT NULL DEFAULT 0.0,
+                    priority_score REAL NOT NULL DEFAULT 0.0,
+                    sector TEXT NOT NULL DEFAULT 'Outro',
+                    macro_regime TEXT NOT NULL DEFAULT '',
+                    entry_reason TEXT NOT NULL DEFAULT '',
+                    entry_snapshot_json TEXT NOT NULL DEFAULT '{}',
+                    opened_at REAL NOT NULL,
+                    updated_at REAL NOT NULL,
+                    UNIQUE(bot_id, ticker)
+                )
+                """
+            )
+            new_pos_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bot_positions)").fetchall()}
+            for row in legacy_pos:
+                row["bot_id"] = "minervini"
+                row.setdefault("setup_type", "VCP")
+                row.setdefault("sector", "Outro")
+                row.setdefault("priority_score", 0.0)
+                cols = [c for c in row.keys() if c in new_pos_cols]
+                placeholders = ", ".join("?" for _ in cols)
+                conn.execute(
+                    f"INSERT INTO bot_positions ({', '.join(cols)}) VALUES ({placeholders})",
+                    [row[c] for c in cols],
+                )
+        else:
+            for col_name, col_def in [
+                ("setup_type", "TEXT NOT NULL DEFAULT 'VCP'"),
+                ("sector", "TEXT NOT NULL DEFAULT 'Outro'"),
+                ("priority_score", "REAL NOT NULL DEFAULT 0.0"),
+                ("hold_8w_rule_active", "INTEGER NOT NULL DEFAULT 0"),
+                ("consecutive_ma_closes_below", "INTEGER NOT NULL DEFAULT 0"),
+                ("last_trailing_check_date", "TEXT DEFAULT ''"),
+            ]:
+                if col_name not in pos_cols:
+                    conn.execute(f"ALTER TABLE bot_positions ADD COLUMN {col_name} {col_def}")
+
+        # 3. bot_trades_history: safe ALTER TABLE additions
+        hist_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bot_trades_history)").fetchall()}
+        for col_name, col_def in [
+            ("bot_id", "TEXT NOT NULL DEFAULT 'minervini'"),
+            ("setup_type", "TEXT NOT NULL DEFAULT 'VCP'"),
+            ("hold_8w_rule_active", "INTEGER NOT NULL DEFAULT 0"),
+            ("sector", "TEXT NOT NULL DEFAULT 'Outro'"),
+            ("priority_score", "REAL NOT NULL DEFAULT 0.0"),
+        ]:
+            if col_name not in hist_cols:
+                conn.execute(f"ALTER TABLE bot_trades_history ADD COLUMN {col_name} {col_def}")
+
+        # 4. bot_equity_history: rebuild if legacy `date PRIMARY KEY` without `bot_id`
+        eq_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bot_equity_history)").fetchall()}
+        if "bot_id" not in eq_cols:
+            legacy_eq = [dict(r) for r in conn.execute("SELECT * FROM bot_equity_history").fetchall()]
+            conn.execute("DROP TABLE bot_equity_history")
+            conn.execute(
+                """
+                CREATE TABLE bot_equity_history (
+                    bot_id TEXT NOT NULL DEFAULT 'minervini',
+                    date TEXT NOT NULL,
+                    equity_eur REAL NOT NULL,
+                    cash_eur REAL NOT NULL,
+                    invested_eur REAL NOT NULL,
+                    open_positions INTEGER NOT NULL DEFAULT 0,
+                    cumulative_pnl_eur REAL NOT NULL DEFAULT 0.0,
+                    updated_at REAL NOT NULL,
+                    PRIMARY KEY (bot_id, date)
+                )
+                """
+            )
+            for row in legacy_eq:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO bot_equity_history
+                    (bot_id, date, equity_eur, cash_eur, invested_eur, open_positions, cumulative_pnl_eur, updated_at)
+                    VALUES ('minervini', ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        row["date"],
+                        float(row["equity_eur"]),
+                        float(row["cash_eur"]),
+                        float(row["invested_eur"]),
+                        int(row.get("open_positions") or 0),
+                        float(row.get("cumulative_pnl_eur") or 0.0),
+                        float(row.get("updated_at") or time.time()),
+                    ),
+                )
+
+        # 5. bot_decision_log: safe ALTER TABLE addition
+        log_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bot_decision_log)").fetchall()}
+        if "bot_id" not in log_cols:
+            conn.execute("ALTER TABLE bot_decision_log ADD COLUMN bot_id TEXT NOT NULL DEFAULT 'minervini'")
 
     # --- Cache Operations ---
     def cache_get(self, key: str, allow_stale: bool = False) -> Optional[Any]:

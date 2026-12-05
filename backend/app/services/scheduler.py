@@ -58,57 +58,59 @@ def _job_refresh_scanner() -> None:
 
 def _job_bot_scan_stocks() -> None:
     try:
-        res = bot_trader_service.run_trading_cycle(
+        res = bot_trader_service.run_arena_cycle(
             asset_type="stock",
             respect_market_hours=True,
             force_when_paused=False,
         )
         if res.get("status") not in ("paused", "market_closed"):
             logger.info(
-                "[Bot Scheduler] Ciclo Ações concluído (%s): %d abertas, %d rejeitadas.",
-                res.get("status"),
+                "[Arena Scheduler] Ciclo Ações (%s) concluído: %d abertas, %d rejeitadas.",
+                ", ".join(res.get("active_bots") or []),
                 len(res.get("opened") or []),
                 res.get("rejected") or 0,
             )
     except Exception as exc:
-        logger.warning("[Bot Scheduler] Falha no ciclo autónomo de Ações: %s", exc)
+        logger.warning("[Arena Scheduler] Falha no ciclo autónomo de Ações: %s", exc)
 
 
 def _job_bot_scan_crypto() -> None:
     try:
-        res = bot_trader_service.run_trading_cycle(
+        res = bot_trader_service.run_arena_cycle(
             asset_type="crypto",
             respect_market_hours=False,
             force_when_paused=False,
         )
         if res.get("status") != "paused":
             logger.info(
-                "[Bot Scheduler] Ciclo Cripto 24/7 concluído (%s): %d abertas, %d rejeitadas.",
-                res.get("status"),
+                "[Arena Scheduler] Ciclo Cripto 24/7 (%s) concluído: %d abertas, %d rejeitadas.",
+                ", ".join(res.get("active_bots") or []),
                 len(res.get("opened") or []),
                 res.get("rejected") or 0,
             )
     except Exception as exc:
-        logger.warning("[Bot Scheduler] Falha no ciclo autónomo de Cripto: %s", exc)
+        logger.warning("[Arena Scheduler] Falha no ciclo autónomo de Cripto: %s", exc)
 
 
 def _job_bot_monitor_positions() -> None:
     try:
-        if not bot_trader_service.get_config().get("enabled"):
+        all_cfgs = bot_trader_service.get_all_configs()
+        if not any(c.get("enabled") for c in all_cfgs.values()):
             return
         res = bot_trader_service.monitor_open_positions(
             asset_filter=None,
             force_refresh=True,
             respect_market_hours=True,
+            bot_id=None,  # 1 fetch per unique open ticker across all 4 bots!
         )
         if res.get("partials") or res.get("closed"):
             logger.info(
-                "[Bot Scheduler] Monitorização 5m: %d parciais 2R, %d fechos.",
+                "[Arena Scheduler] Monitorização 5m: %d parciais, %d fechos.",
                 len(res.get("partials") or []),
                 len(res.get("closed") or []),
             )
     except Exception as exc:
-        logger.warning("[Bot Scheduler] Falha na monitorização de posições do Bot: %s", exc)
+        logger.warning("[Arena Scheduler] Falha na monitorização de posições da Arena: %s", exc)
 
 
 def _job_cloud_backup_sync() -> None:

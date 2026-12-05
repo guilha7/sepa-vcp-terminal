@@ -237,28 +237,39 @@ export const api = {
     return request(`/paper/refresh${q}`, { method: 'POST' })
   },
 
-  // Autonomous Bot Trader (Paper Trading 500€)
-  getBotDashboard: () => request('/bot/dashboard'),
-  updateBotConfig: (payload) =>
-    request('/bot/config', { method: 'PUT', body: JSON.stringify(payload) }),
-  toggleBot: (enabled = null) =>
+  // Autonomous Bot Trader — 4-Strategy Multi-Bot Arena (500€ isolated per bot)
+  getBotArena: () => request('/bot/arena'),
+  getBotDashboard: (botId = 'minervini') =>
+    request(`/bot/dashboard?bot_id=${encodeURIComponent(botId)}`),
+  updateBotConfig: (payload, botId = 'minervini') =>
+    request(`/bot/config?bot_id=${encodeURIComponent(botId)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ ...payload, bot_id: botId }),
+    }),
+  toggleBot: (botId = 'minervini', enabled = null) =>
     request('/bot/toggle', {
       method: 'POST',
-      body: JSON.stringify(enabled === null ? {} : { enabled }),
+      body: JSON.stringify(enabled === null ? { bot_id: botId } : { bot_id: botId, enabled }),
     }),
-  resetBotPortfolio: (initial_capital_eur = 500.0) =>
+  toggleAllBots: (enabled) =>
+    request('/bot/toggle-all', {
+      method: 'POST',
+      body: JSON.stringify({ enabled: Boolean(enabled) }),
+    }),
+  resetBotPortfolio: (botId = 'minervini', initial_capital_eur = 500.0) =>
     request('/bot/reset', {
       method: 'POST',
-      body: JSON.stringify({ initial_capital_eur }),
+      body: JSON.stringify({ bot_id: botId, initial_capital_eur }),
     }),
-  runBotCycle: (asset_type = null, ignore_market_hours = false) =>
+  runBotCycle: (botId = null, asset_type = null, ignore_market_hours = false) =>
     request('/bot/run-cycle', {
       method: 'POST',
-      body: JSON.stringify({ asset_type, ignore_market_hours }),
+      body: JSON.stringify({ bot_id: botId, asset_type, ignore_market_hours }),
     }),
   closeBotPosition: (positionId) =>
     request(`/bot/positions/${positionId}/close`, { method: 'POST' }),
-  testBotTelegram: () => request('/bot/test-telegram', { method: 'POST' }),
+  testBotTelegram: (botId = 'minervini') =>
+    request(`/bot/test-telegram?bot_id=${encodeURIComponent(botId)}`, { method: 'POST' }),
   syncCloudBackupNow: () => request('/bot/backup/sync', { method: 'POST' }),
   restoreCloudBackupNow: () => request('/bot/backup/restore', { method: 'POST' }),
 

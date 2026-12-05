@@ -1,6 +1,5 @@
 import json
 import logging
-import math
 import time
 from datetime import datetime, timezone
 from typing import Any, Optional
@@ -8,8 +7,18 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
-from app.config import CRYPTO_SECTORS
 from app.database import Database, db as default_db
+from app.services.advanced_analytics import fetch_institutional_and_quarterly
+from app.services.bot_strategies import (
+    BOT_IDS,
+    BOT_META,
+    compute_minervini_priority_score,
+    extract_sector_rankings,
+    normalize_macro_regime,
+    qualify_candidate_for_bot,
+    resolve_asset_sector,
+    validate_bot_id,
+)
 from app.services.cloud_backup import cloud_backup_service
 from app.services.macro_rotation import compute_macro_and_rotation
 from app.services.market_data import (
@@ -21,6 +30,7 @@ from app.services.market_data import (
 )
 from app.services.news_sentiment import get_asset_news
 from app.services.notifications import NotificationService, notification_service as default_notifier
+from app.services.quant_signals import compute_anchored_vwaps
 from app.services.scanner_service import run_sepa_vcp_scan, run_us_discovery_scan
 from app.services.trader_edge import compute_dcr_and_volume_runrate
 
@@ -29,169 +39,8 @@ logger = logging.getLogger(__name__)
 LISBON_TZ = ZoneInfo("Europe/Lisbon")
 EU_SUFFIXES = (".LS", ".DE", ".PA", ".AS", ".MC", ".MI", ".L", ".SW", ".ST")
 
-YF_SECTOR_TO_PT: dict[str, str] = {
-    "technology": "Tecnologia",
-    "information technology": "Tecnologia",
-    "tecnologia": "Tecnologia",
-    "financial services": "Financeiro",
-    "financials": "Financeiro",
-    "financial": "Financeiro",
-    "financeiro": "Financeiro",
-    "healthcare": "Saúde",
-    "health care": "Saúde",
-    "saúde": "Saúde",
-    "saude": "Saúde",
-    "energy": "Energia",
-    "energia": "Energia",
-    "consumer cyclical": "Consumo Discricionário",
-    "consumer discretionary": "Consumo Discricionário",
-    "consumo discricionário": "Consumo Discricionário",
-    "consumo discricionario": "Consumo Discricionário",
-    "consumer defensive": "Consumo Básico",
-    "consumer staples": "Consumo Básico",
-    "consumo básico": "Consumo Básico",
-    "consumo basico": "Consumo Básico",
-    "industrials": "Indústria",
-    "industrial": "Indústria",
-    "indústria": "Indústria",
-    "industria": "Indústria",
-    "basic materials": "Materiais",
-    "materials": "Materiais",
-    "materiais": "Materiais",
-    "utilities": "Utilities",
-    "real estate": "Imobiliário",
-    "imobiliário": "Imobiliário",
-    "imobiliario": "Imobiliário",
-    "communication services": "Comunicações",
-    "communications": "Comunicações",
-    "comunicações": "Comunicações",
-    "comunicacoes": "Comunicações",
-}
-
-CRYPTO_TICKER_TO_SECTOR: dict[str, str] = {
-    tk.upper(): meta["name"]
-    for meta in CRYPTO_SECTORS.values()
-    for tk in meta["tickers"]
-}
-
-
-def normalize_macro_regime(macro_light: Optional[dict[str, Any]] = None, raw_regime: Optional[str] = None) -> str:
-    """Normalizes macro environment strictly to 'VERDE', 'AMARELO', or 'VERMELHO' for historical comparison."""
-    color = ((macro_light or {}).get("color") or "").strip().lower()
-    if color == "green":
-        return "VERDE"
-    if color == "yellow":
-        return "AMARELO"
-    if color == "red":
-        return "VERMELHO"
-
-    reg = (raw_regime or (macro_light or {}).get("regime") or "").strip().upper()
-    if reg in ("VERDE", "RISK_ON", "GREEN"):
-        return "VERDE"
-    if reg in ("VERMELHO", "RISK_OFF", "RED"):
-        return "VERMELHO"
-    return "AMARELO"
-
-
-def resolve_asset_sector(
-    ticker: str,
-    asset_type: str,
-    fundamentals: Optional[dict[str, Any]] = None,
-    candidate: Optional[dict[str, Any]] = None,
-) -> str:
-    """Resolves a clean Portuguese sector name for diversification and sector-rotation ranking."""
-    tk = (ticker or "").upper()
-    cand_sec = (candidate or {}).get("sector")
-    fund_sec = (fundamentals or {}).get("sector")
-    raw = str(cand_sec or fund_sec or "").strip()
-
-    if asset_type == "crypto":
-        if raw:
-            return raw
-        return CRYPTO_TICKER_TO_SECTOR.get(tk, "Cripto Geral")
-
-    if raw:
-        mapped = YF_SECTOR_TO_PT.get(raw.lower())
-        return mapped or raw
-    return "Outro"
-
-
-def extract_sector_rankings(macro_overview: Optional[dict[str, Any]]) -> tuple[dict[str, int], dict[str, int]]:
-    """Extracts 1-based sector ranks from Module 1 (us_rotation & crypto_rotation)."""
-    us_ranks: dict[str, int] = {}
-    crypto_ranks: dict[str, int] = {}
-    if not isinstance(macro_overview, dict):
-        return us_ranks, crypto_ranks
-
-    us_secs = ((macro_overview.get("us_rotation") or {}).get("sectors") or [])
-    for idx, item in enumerate(us_secs, start=1):
-        name = str(item.get("name") or "").strip()
-        if name:
-            us_ranks[name.lower()] = idx
-        etf = str(item.get("ticker") or "").strip()
-        if etf:
-            us_ranks[etf.lower()] = idx
-
-    cr_secs = ((macro_overview.get("crypto_rotation") or {}).get("sectors") or [])
-    for idx, item in enumerate(cr_secs, start=1):
-        name = str(item.get("name") or "").strip()
-        if name:
-            crypto_ranks[name.lower()] = idx
-        sec_id = str(item.get("id") or "").strip()
-        if sec_id:
-            crypto_ranks[sec_id.lower()] = idx
-
-    return us_ranks, crypto_ranks
-
-
-def compute_priority_score(
-    rs_rating: Optional[float],
-    rs_new_high: bool,
-    real_risk_pct: float,
-    projected_vol_ratio: float,
-    sector_rank: Optional[int],
-    dist_to_pivot_pct: float,
-) -> tuple[float, dict[str, float]]:
-    """
-    Weighted Priority Score (0-100) for ranking all qualified VCP breakout candidates:
-    - 35% Força Relativa (RS Rating + bónus RS New High)
-    - 25% Aperto do Risco Técnico (menor % até ao stop = maior pontuação)
-    - 20% Força do Volume no Breakout (rácio volume projetado / média 50d)
-    - 15% Rotação Setorial (bónus se pertencer ao Top 3 setores líderes do Módulo 1)
-    -  5% Proximidade ao Pivô (mais perto de 0% acima do pivô = melhor)
-    """
-    rs_val = max(0.0, min(float(rs_rating if rs_rating is not None else 50.0), 99.0))
-    rs_pts = (rs_val / 99.0) * 30.0 + (5.0 if rs_new_high else 0.0)
-
-    risk_clamped = max(0.5, min(float(real_risk_pct), 7.5))
-    risk_pts = max(0.0, min(1.0, (7.5 - risk_clamped) / 5.5)) * 25.0
-
-    vol_clamped = max(0.0, float(projected_vol_ratio or 0.0))
-    vol_pts = min(1.0, vol_clamped / 3.5) * 20.0
-
-    if sector_rank == 1:
-        sector_pts = 15.0
-    elif sector_rank == 2:
-        sector_pts = 13.5
-    elif sector_rank == 3:
-        sector_pts = 12.0
-    elif sector_rank is not None and sector_rank <= 5:
-        sector_pts = 5.0
-    else:
-        sector_pts = 0.0
-
-    dist_clamped = max(0.0, min(float(dist_to_pivot_pct), 3.0))
-    pivot_pts = ((3.0 - dist_clamped) / 3.0) * 5.0
-
-    total = round(min(100.0, max(0.0, rs_pts + risk_pts + vol_pts + sector_pts + pivot_pts)), 2)
-    breakdown = {
-        "rs_pts": round(rs_pts, 2),
-        "risk_pts": round(risk_pts, 2),
-        "volume_pts": round(vol_pts, 2),
-        "sector_pts": round(sector_pts, 2),
-        "pivot_pts": round(pivot_pts, 2),
-    }
-    return total, breakdown
+# Backward-compatible re-export for tests/callers importing compute_priority_score
+compute_priority_score = compute_minervini_priority_score
 
 
 def is_us_stock_market_hours_lisbon(now_utc: Optional[datetime] = None) -> bool:
@@ -205,7 +54,7 @@ def is_us_stock_market_hours_lisbon(now_utc: Optional[datetime] = None) -> bool:
 
 
 def is_us_post_close_window_lisbon(now_utc: Optional[datetime] = None) -> bool:
-    """Returns True Mon–Fri between 21:00 and 21:25 Europe/Lisbon time (for completed daily close trailing check)."""
+    """Returns True Mon–Fri between 21:00 and 21:25 Europe/Lisbon time (completed daily close trailing check)."""
     now = now_utc or datetime.now(timezone.utc)
     pt = now.astimezone(LISBON_TZ)
     if pt.weekday() >= 5:
@@ -234,16 +83,17 @@ def _fmt_px(val: float) -> str:
 
 class AutonomousBotTraderService:
     """
-    Autonomous Paper Trading Bot (Minervini SEPA/VCP):
-    - Shared 500€ virtual portfolio across US/EU Stocks (fractional) & Crypto
-    - Max 7 simultaneous open positions
-    - Macro Traffic Light dynamic sizing: GREEN = 1/7 (~14.2%), YELLOW = 1/4 of normal (~3.5%), RED = 0 (no new buys)
-    - Real technical stop (<= 7%, ideal <= 6%) from last valid VCP contraction; rejects wider bases transparently
-    - Anti-trap filters: Earnings < 14d, Strongly Negative news sentiment, 5-day post-stop cooldown
-    - Minervini active exits: Initial Technical Stop (with real Gap execution), 50% Partial at 2R + Breakeven,
-      and Daily Close Trailing Stop below EMA 10 or SMA 20 for the 2nd half
-    - Realistic 0.15% slippage + fees on every buy and every sell
-    - Detailed Telegram alerts on trade open, 2R partial, and full close
+    4-Strategy Autonomous Paper Trading Arena (500€ isolated portfolio per strategy):
+    - `minervini`:         Minervini SEPA / VCP
+    - `qullamaggie`:       Qullamaggie Momentum (EP & HTF)
+    - `institucional`:     William O'Neil / CAN SLIM / Gil Morales (PP & 3WT + 8-Week Hold)
+    - `weinstein_squeeze`: Stan Weinstein Stage 2 & TTM Squeeze Fire
+
+    Architecture designed for Render Free Tier:
+    - 1 shared market data fetch -> 4 strategy brains evaluated sequentially in memory
+    - 1 deduplicated 5-minute open-position price fetch across all 4 bots
+    - Macro Traffic Light gating/sizing disabled (recorded only in entry_snapshot_json for audit)
+    - Realistic 0.15% slippage+fees on every buy & sell + Real Opening Gap stop execution
     """
 
     def __init__(
@@ -255,35 +105,43 @@ class AutonomousBotTraderService:
         self.notifier = notifier or (default_notifier if database is default_db else NotificationService(database))
 
     # ------------------------------------------------------------------
-    # Config & Portfolio State Helpers
+    # Config & Portfolio State Helpers (Multi-Bot Aware)
     # ------------------------------------------------------------------
-    def get_config(self) -> dict[str, Any]:
+    def get_config(self, bot_id: str = "minervini") -> dict[str, Any]:
+        bid = validate_bot_id(bot_id)
+        meta = BOT_META[bid]
         with self.db.connect() as conn:
-            row = conn.execute("SELECT * FROM bot_config WHERE id = 1").fetchone()
+            row = conn.execute("SELECT * FROM bot_config WHERE bot_id = ?", (bid,)).fetchone()
             if not row:
                 now = time.time()
                 conn.execute(
                     """
-                    INSERT INTO bot_config (
-                        id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
-                        slippage_fee_pct, trailing_ma_mode, cooldown_days, min_vcp_score, updated_at
-                    ) VALUES (1, 0, 500.0, 500.0, 7, 7.0, 0.15, 'EMA10', 5, 65.0, ?)
+                    INSERT OR IGNORE INTO bot_config (
+                        bot_id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
+                        slippage_fee_pct, trailing_ma_mode, partial_exit_pct, cooldown_days,
+                        min_vcp_score, max_positions_per_sector, max_crypto_positions, updated_at
+                    ) VALUES (?, 0, 500.0, 500.0, 7, ?, 0.15, ?, 50.0, 5, ?, 2, 3, ?)
                     """,
-                    (now,),
+                    (bid, meta["default_max_stop_pct"], meta["default_trailing_mode"], meta["default_min_score"], now),
                 )
-                row = conn.execute("SELECT * FROM bot_config WHERE id = 1").fetchone()
+                row = conn.execute("SELECT * FROM bot_config WHERE bot_id = ?", (bid,)).fetchone()
             return dict(row)
 
-    def update_config(self, updates: dict[str, Any]) -> dict[str, Any]:
+    def get_all_configs(self) -> dict[str, dict[str, Any]]:
+        return {bid: self.get_config(bid) for bid in BOT_IDS}
+
+    def update_config(self, updates: dict[str, Any], bot_id: str = "minervini") -> dict[str, Any]:
+        bid = validate_bot_id(bot_id)
+        meta = BOT_META[bid]
         allowed = {
             "enabled",
             "slippage_fee_pct",
             "trailing_ma_mode",
+            "partial_exit_pct",
             "max_stop_pct",
             "cooldown_days",
             "min_vcp_score",
             "max_positions",
-            "allow_red_macro_test_mode",
             "max_positions_per_sector",
             "max_crypto_positions",
         }
@@ -291,21 +149,24 @@ class AutonomousBotTraderService:
         for k, v in updates.items():
             if k not in allowed or v is None:
                 continue
-            if k in ("enabled", "allow_red_macro_test_mode"):
+            if k == "enabled":
                 clean[k] = 1 if bool(v) else 0
             elif k == "trailing_ma_mode":
                 mode = str(v).upper()
-                if mode not in ("EMA10", "SMA20"):
-                    raise ValueError("Modo de trailing inválido (usa EMA10 ou SMA20).")
+                allowed_modes = meta["allowed_trailing_modes"]
+                if mode not in allowed_modes:
+                    raise ValueError(f"Modo de trailing inválido para {meta['short_label']} (usa {', '.join(allowed_modes)}).")
                 clean[k] = mode
+            elif k == "partial_exit_pct":
+                clean[k] = round(min(max(float(v), 25.0), 75.0), 1)
             elif k == "slippage_fee_pct":
                 clean[k] = round(min(max(float(v), 0.0), 2.0), 4)
             elif k == "max_stop_pct":
-                clean[k] = round(min(max(float(v), 2.0), 7.0), 2)
+                clean[k] = round(min(max(float(v), 2.0), float(meta["max_stop_ceiling"])), 2)
             elif k == "cooldown_days":
                 clean[k] = max(0, min(int(v), 30))
             elif k == "min_vcp_score":
-                clean[k] = round(min(max(float(v), 40.0), 95.0), 1)
+                clean[k] = round(min(max(float(v), 30.0), 95.0), 1)
             elif k == "max_positions":
                 clean[k] = max(1, min(int(v), 15))
             elif k == "max_positions_per_sector":
@@ -314,61 +175,71 @@ class AutonomousBotTraderService:
                 clean[k] = max(1, min(int(v), 7))
 
         if clean:
+            self.get_config(bid)  # ensure seeded
             clean["updated_at"] = time.time()
             sets = ", ".join(f"{k} = ?" for k in clean)
-            vals = list(clean.values())
+            vals = list(clean.values()) + [bid]
             with self.db.connect() as conn:
-                conn.execute(f"UPDATE bot_config SET {sets} WHERE id = 1", vals)
+                conn.execute(f"UPDATE bot_config SET {sets} WHERE bot_id = ?", vals)
                 if "enabled" in clean:
                     state_txt = "LIGADO (Autónomo)" if clean["enabled"] else "PAUSADO"
                     self._insert_log(
                         conn,
+                        bot_id=bid,
                         ticker="SYSTEM",
                         asset_type="stock",
                         decision="SYSTEM",
-                        reason=f"Estado do Bot alterado para {state_txt}.",
+                        reason=f"Estado de {meta['short_label']} alterado para {state_txt}.",
                     )
             if self.db is default_db:
-                cloud_backup_service.schedule_sync("bot_config")
-        return self.get_config()
+                cloud_backup_service.schedule_sync(f"bot_config_{bid}")
+        return self.get_config(bid)
 
-    def reset_portfolio(self, initial_capital_eur: float = 500.0) -> dict[str, Any]:
+    def toggle_all_bots(self, enabled: bool) -> dict[str, Any]:
+        for bid in BOT_IDS:
+            self.update_config({"enabled": bool(enabled)}, bot_id=bid)
+        return self.get_arena_dashboard()
+
+    def reset_portfolio(self, initial_capital_eur: float = 500.0, bot_id: str = "minervini") -> dict[str, Any]:
+        bid = validate_bot_id(bot_id)
+        self.get_config(bid)
         cap = round(max(float(initial_capital_eur), 50.0), 2)
         now = time.time()
         today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         with self.db.connect() as conn:
-            conn.execute("DELETE FROM bot_positions")
-            conn.execute("DELETE FROM bot_trades_history")
-            conn.execute("DELETE FROM bot_equity_history")
-            conn.execute("DELETE FROM bot_decision_log")
+            conn.execute("DELETE FROM bot_positions WHERE bot_id = ?", (bid,))
+            conn.execute("DELETE FROM bot_trades_history WHERE bot_id = ?", (bid,))
+            conn.execute("DELETE FROM bot_equity_history WHERE bot_id = ?", (bid,))
+            conn.execute("DELETE FROM bot_decision_log WHERE bot_id = ?", (bid,))
             conn.execute(
                 """
                 UPDATE bot_config
                 SET initial_capital_eur = ?, cash_eur = ?, last_cycle_at = NULL,
                     last_stock_cycle_at = NULL, last_crypto_cycle_at = NULL,
                     last_monitor_at = NULL, updated_at = ?
-                WHERE id = 1
+                WHERE bot_id = ?
                 """,
-                (cap, cap, now),
+                (cap, cap, now, bid),
             )
             conn.execute(
                 """
                 INSERT OR REPLACE INTO bot_equity_history
-                (date, equity_eur, cash_eur, invested_eur, open_positions, cumulative_pnl_eur, updated_at)
-                VALUES (?, ?, ?, 0.0, 0, 0.0, ?)
+                (bot_id, date, equity_eur, cash_eur, invested_eur, open_positions, cumulative_pnl_eur, updated_at)
+                VALUES (?, ?, ?, ?, 0.0, 0, 0.0, ?)
                 """,
-                (today_str, cap, cap, now),
+                (bid, today_str, cap, cap, now),
             )
             self._insert_log(
                 conn,
+                bot_id=bid,
                 ticker="SYSTEM",
                 asset_type="stock",
                 decision="SYSTEM",
-                reason=f"Carteira reiniciada com {cap:.2f}€ de capital fictício.",
+                reason=f"Carteira de {BOT_META[bid]['short_label']} reiniciada com {cap:.2f}€ de capital fictício.",
             )
         if self.db is default_db:
-            cloud_backup_service.schedule_sync("bot_reset")
-        return self.get_dashboard()
+            cloud_backup_service.schedule_sync(f"bot_reset_{bid}")
+        return self.get_dashboard(bot_id=bid)
 
     def _insert_log(
         self,
@@ -383,15 +254,17 @@ class AutonomousBotTraderService:
         technical_stop_pct: Optional[float] = None,
         vcp_score: Optional[float] = None,
         details: Optional[dict[str, Any]] = None,
+        bot_id: str = "minervini",
     ) -> None:
         conn.execute(
             """
             INSERT INTO bot_decision_log (
-                ticker, asset_type, decision, reason, macro_regime,
+                bot_id, ticker, asset_type, decision, reason, macro_regime,
                 price, pivot_price, technical_stop_pct, vcp_score, details_json, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                bot_id,
                 ticker,
                 asset_type,
                 decision,
@@ -408,6 +281,7 @@ class AutonomousBotTraderService:
 
     def _log_rejection_dedup(
         self,
+        bot_id: str,
         ticker: str,
         asset_type: str,
         reason: str,
@@ -418,21 +292,22 @@ class AutonomousBotTraderService:
         vcp_score: Optional[float] = None,
         details: Optional[dict[str, Any]] = None,
     ) -> None:
-        """Records rejected opportunity while avoiding identical spam within 45 minutes."""
+        """Deduplicates identical rejections per (bot_id, ticker, reason) within 45 minutes."""
         now = time.time()
         with self.db.connect() as conn:
             recent = conn.execute(
                 """
                 SELECT id FROM bot_decision_log
-                WHERE ticker = ? AND decision = 'REJECTED' AND reason = ? AND created_at >= ?
+                WHERE bot_id = ? AND ticker = ? AND decision = 'REJECTED' AND reason = ? AND created_at >= ?
                 LIMIT 1
                 """,
-                (ticker, reason, now - 2700),
+                (bot_id, ticker, reason, now - 2700),
             ).fetchone()
             if recent:
                 return
             self._insert_log(
                 conn,
+                bot_id=bot_id,
                 ticker=ticker,
                 asset_type=asset_type,
                 decision="REJECTED",
@@ -445,10 +320,10 @@ class AutonomousBotTraderService:
                 details=details,
             )
 
-    def _compute_equity_snapshot(self, conn) -> tuple[float, float, float, int]:
-        cfg = dict(conn.execute("SELECT * FROM bot_config WHERE id = 1").fetchone())
+    def _compute_equity_snapshot(self, conn, bot_id: str = "minervini") -> tuple[float, float, float, int]:
+        cfg = dict(conn.execute("SELECT * FROM bot_config WHERE bot_id = ?", (bot_id,)).fetchone())
         cash = float(cfg["cash_eur"])
-        open_rows = conn.execute("SELECT * FROM bot_positions").fetchall()
+        open_rows = conn.execute("SELECT * FROM bot_positions WHERE bot_id = ?", (bot_id,)).fetchall()
         invested = 0.0
         for r in open_rows:
             fx = max(float(r["fx_rate_eurusd"] or 1.0), 0.1)
@@ -456,17 +331,17 @@ class AutonomousBotTraderService:
         equity = round(cash + invested, 2)
         return equity, round(cash, 2), round(invested, 2), len(open_rows)
 
-    def _record_daily_equity(self, conn) -> float:
-        cfg = dict(conn.execute("SELECT * FROM bot_config WHERE id = 1").fetchone())
-        equity, cash, invested, open_cnt = self._compute_equity_snapshot(conn)
+    def _record_daily_equity(self, conn, bot_id: str = "minervini") -> float:
+        cfg = dict(conn.execute("SELECT * FROM bot_config WHERE bot_id = ?", (bot_id,)).fetchone())
+        equity, cash, invested, open_cnt = self._compute_equity_snapshot(conn, bot_id=bot_id)
         cum_pnl = round(equity - float(cfg["initial_capital_eur"]), 2)
         today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         conn.execute(
             """
             INSERT INTO bot_equity_history
-            (date, equity_eur, cash_eur, invested_eur, open_positions, cumulative_pnl_eur, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(date) DO UPDATE SET
+            (bot_id, date, equity_eur, cash_eur, invested_eur, open_positions, cumulative_pnl_eur, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(bot_id, date) DO UPDATE SET
                 equity_eur = excluded.equity_eur,
                 cash_eur = excluded.cash_eur,
                 invested_eur = excluded.invested_eur,
@@ -474,21 +349,21 @@ class AutonomousBotTraderService:
                 cumulative_pnl_eur = excluded.cumulative_pnl_eur,
                 updated_at = excluded.updated_at
             """,
-            (today_str, equity, cash, invested, open_cnt, cum_pnl, time.time()),
+            (bot_id, today_str, equity, cash, invested, open_cnt, cum_pnl, time.time()),
         )
         return equity
 
-    def _is_in_cooldown(self, conn, ticker: str, cooldown_days: int) -> tuple[bool, float]:
+    def _is_in_cooldown(self, conn, bot_id: str, ticker: str, cooldown_days: int) -> tuple[bool, float]:
         if cooldown_days <= 0:
             return False, 0.0
         cutoff = time.time() - (cooldown_days * 86400.0)
         row = conn.execute(
             """
             SELECT closed_at FROM bot_trades_history
-            WHERE ticker = ? AND exit_type IN ('STOP_LOSS', 'STOP_LOSS_GAP') AND closed_at >= ?
+            WHERE bot_id = ? AND ticker = ? AND exit_type IN ('STOP_LOSS', 'STOP_LOSS_GAP') AND closed_at >= ?
             ORDER BY closed_at DESC LIMIT 1
             """,
-            (ticker, cutoff),
+            (bot_id, ticker, cutoff),
         ).fetchone()
         if not row:
             return False, 0.0
@@ -498,180 +373,10 @@ class AutonomousBotTraderService:
     # ------------------------------------------------------------------
     # Sizing, Qualification, Priority Ranking & Diversification Engine
     # ------------------------------------------------------------------
-    def _allocation_for_position(
-        self,
-        equity_eur: float,
-        cash_eur: float,
-        max_positions: int,
-    ) -> float:
+    def _allocation_for_position(self, equity_eur: float, cash_eur: float, max_positions: int) -> float:
         """Fixed 1/N allocation (~14.2% for 7 positions), completely independent of macro traffic light."""
         base_slot = equity_eur / max(max_positions, 1)
         return round(min(base_slot, cash_eur), 2)
-
-    def _qualify_candidate(
-        self,
-        candidate: dict[str, Any],
-        macro_light: dict[str, Any],
-        cfg: dict[str, Any],
-        ohlcv_df: Optional[pd.DataFrame] = None,
-        fundamentals_override: Optional[dict[str, Any]] = None,
-        news_override: Optional[dict[str, Any]] = None,
-        projected_vol_override: Optional[float] = None,
-        us_sector_ranks: Optional[dict[str, int]] = None,
-        crypto_sector_ranks: Optional[dict[str, int]] = None,
-    ) -> dict[str, Any]:
-        """
-        Phase 1 of execution: evaluates ALL technical, risk & anti-trap filters for a candidate
-        WITHOUT checking slot/sector limits yet, and computes its Priority Score (0-100).
-        """
-        ticker = str(candidate["ticker"]).upper()
-        asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
-        macro_regime = ""
-        vcp = candidate.get("vcp") or {}
-        tt = candidate.get("trend_template") or {}
-        plan = candidate.get("trade_plan") or {}
-        score = float(candidate.get("score") or 0.0)
-        raw_price = float(candidate.get("price") or 0.0)
-        pivot = float(vcp.get("pivot_price") or plan.get("entry_pivot") or 0.0)
-
-        if raw_price <= 0 or pivot <= 0:
-            return {"status": "skipped", "ticker": ticker, "reason": "Sem preço ou pivô válido."}
-
-        # 0. Check already open & 5-day post-stop cooldown
-        with self.db.connect() as conn:
-            exists = conn.execute("SELECT id FROM bot_positions WHERE ticker = ?", (ticker,)).fetchone()
-            if exists:
-                return {"status": "skipped", "ticker": ticker, "reason": "Já existe posição aberta."}
-
-            in_cd, rem_days = self._is_in_cooldown(conn, ticker, int(cfg["cooldown_days"]))
-            if in_cd:
-                reason = f"Cooldown ativo: Stop-Loss recente neste ativo (faltam {rem_days}d de {cfg['cooldown_days']}d)."
-                self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, plan.get("technical_stop_pct"), score)
-                return {"status": "rejected", "ticker": ticker, "reason": reason}
-
-        # 1. Trend Template & VCP Quality
-        if not tt.get("passed"):
-            return {"status": "skipped", "ticker": ticker, "reason": f"Fora de Stage 2 ({tt.get('passed_count', 0)}/8)."}
-
-        if score < float(cfg["min_vcp_score"]):
-            return {"status": "skipped", "ticker": ticker, "reason": f"Score SEPA/VCP ({score}) abaixo do mínimo ({cfg['min_vcp_score']})."}
-
-        if not (vcp.get("detected") or vcp.get("breakout_signal") or int(vcp.get("contraction_count") or 0) >= 2):
-            return {"status": "skipped", "ticker": ticker, "reason": "Sem estrutura VCP válida."}
-
-        # 3. Breakout Trigger: price >= pivot AND not > 3% extended above pivot
-        dist_pct = round(((raw_price - pivot) / pivot) * 100.0, 2)
-        if dist_pct < 0.0:
-            return {"status": "skipped", "ticker": ticker, "reason": f"Ainda abaixo do pivô VCP ({dist_pct:+.2f}%)."}
-        if dist_pct > 3.0:
-            reason = f"Preço demasiado esticado (+{dist_pct:.2f}% acima do pivô VCP; limite máximo +3%)."
-            self._log_rejection_dedup(ticker, asset_type, reason, macro_regime, raw_price, pivot, plan.get("technical_stop_pct"), score)
-            return {"status": "rejected", "ticker": ticker, "reason": reason}
-
-        # 4. Volume Trigger: projected volume >= 1.5x 50-day average
-        proj_vol = projected_vol_override
-        if proj_vol is None:
-            if ohlcv_df is not None and not ohlcv_df.empty:
-                dcr_info = compute_dcr_and_volume_runrate(ohlcv_df, ticker=ticker, asset_type=asset_type)
-                proj_vol = dcr_info.get("projected_volume_ratio")
-            if proj_vol is None:
-                proj_vol = vcp.get("breakout_volume_ratio")
-        proj_vol_val = float(proj_vol or 0.0)
-        if proj_vol_val < 1.5:
-            reason = f"Volume projetado insuficiente ({proj_vol_val:.2f}x < 1.50x média 50d)."
-            self._log_rejection_dedup(ticker, asset_type, reason, macro_regime, raw_price, pivot, plan.get("technical_stop_pct"), score)
-            return {"status": "rejected", "ticker": ticker, "reason": reason}
-
-        # 5. Real Technical Stop Rigidity Filter (<= 7%, never blind percentage!)
-        slip = float(cfg["slippage_fee_pct"]) / 100.0
-        effective_entry = round(raw_price * (1.0 + slip), 6)
-        last_low = vcp.get("last_contraction_low") or vcp.get("tight_low")
-        if last_low and float(last_low) > 0:
-            real_stop_price = round(float(last_low) * 0.995, 6)
-        elif plan.get("technical_stop_price"):
-            real_stop_price = round(float(plan["technical_stop_price"]), 6)
-        else:
-            real_stop_price = 0.0
-
-        if real_stop_price <= 0 or real_stop_price >= effective_entry:
-            reason = "Suporte técnico da última contração inválido para cálculo de stop."
-            self._log_rejection_dedup(ticker, asset_type, reason, macro_regime, raw_price, pivot, None, score)
-            return {"status": "rejected", "ticker": ticker, "reason": reason}
-
-        real_risk_pct = round(((effective_entry - real_stop_price) / effective_entry) * 100.0, 2)
-        if real_risk_pct > float(cfg["max_stop_pct"]):
-            reason = f"Base demasiado larga / Risco técnico superior a {cfg['max_stop_pct']:.0f}% ({real_risk_pct:.2f}%)."
-            self._log_rejection_dedup(ticker, asset_type, reason, macro_regime, raw_price, pivot, real_risk_pct, score)
-            return {"status": "rejected", "ticker": ticker, "reason": reason}
-
-        # 6. Anti-Trap Filter: Earnings within 14 days (stocks only)
-        fund = fundamentals_override
-        if asset_type == "stock":
-            if fund is None:
-                fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
-            if fund and fund.get("earnings_within_14d"):
-                reason = f"Bloqueio Anti-Armadilha: Earnings em {fund.get('days_to_earnings')} dias ({fund.get('next_earnings_date')})."
-                self._log_rejection_dedup(ticker, asset_type, reason, macro_regime, raw_price, pivot, real_risk_pct, score)
-                return {"status": "rejected", "ticker": ticker, "reason": reason}
-
-        # 7. Anti-Trap Filter: Strongly Negative News Sentiment
-        news = news_override
-        if news is None:
-            news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
-        sent = (news or {}).get("sentiment_summary") or {}
-        avg_sent = float(sent.get("average_score") or 0.0)
-        neg_cnt = int(sent.get("negative") or 0)
-        strongly_negative = (avg_sent <= -0.25) or (sent.get("overall") == "Negativo" and neg_cnt >= 2 and avg_sent <= -0.18)
-        if strongly_negative:
-            reason = f"Sentimento de notícias fortemente negativo (VADER {avg_sent:+.2f}, {neg_cnt} negativas)."
-            self._log_rejection_dedup(ticker, asset_type, reason, macro_regime, raw_price, pivot, real_risk_pct, score)
-            return {"status": "rejected", "ticker": ticker, "reason": reason}
-
-        # 8. Sector Resolution + Priority Score (0-100)
-        sector = resolve_asset_sector(ticker, asset_type, fundamentals=fund, candidate=candidate)
-        rank_map = (crypto_sector_ranks if asset_type == "crypto" else us_sector_ranks) or {}
-        sector_rank = rank_map.get(sector.lower())
-
-        rs_block = tt.get("relative_strength") or {}
-        rs_rating = rs_block.get("rs_rating")
-        rs_new_high = bool(rs_block.get("rs_new_high") or rs_block.get("rs_new_high_before_price"))
-
-        priority_score, priority_breakdown = compute_priority_score(
-            rs_rating=rs_rating,
-            rs_new_high=rs_new_high,
-            real_risk_pct=real_risk_pct,
-            projected_vol_ratio=proj_vol_val,
-            sector_rank=sector_rank,
-            dist_to_pivot_pct=dist_pct,
-        )
-
-        return {
-            "status": "qualified",
-            "ticker": ticker,
-            "asset_type": asset_type,
-            "candidate": candidate,
-            "macro_regime": macro_regime,
-            "vcp": vcp,
-            "tt": tt,
-            "score": score,
-            "raw_price": raw_price,
-            "effective_entry": effective_entry,
-            "pivot": pivot,
-            "dist_pct": dist_pct,
-            "proj_vol_val": proj_vol_val,
-            "last_low": last_low,
-            "real_stop_price": real_stop_price,
-            "real_risk_pct": real_risk_pct,
-            "fund": fund,
-            "news": news,
-            "sent": sent,
-            "sector": sector,
-            "sector_rank": sector_rank,
-            "rs_rating": rs_rating,
-            "rs_new_high": rs_new_high,
-            "priority_score": priority_score,
-            "priority_breakdown": priority_breakdown,
-        }
 
     def _execute_qualified_candidate(
         self,
@@ -680,30 +385,26 @@ class AutonomousBotTraderService:
         cfg: dict[str, Any],
         ranked_mode: bool = False,
     ) -> dict[str, Any]:
-        """
-        Phase 2/3 of execution: enforces max total positions, max per sector (2), and max crypto (3),
-        then atomically opens the simulated trade with realistic slippage and sends the Telegram alert.
-        """
+        """Atomically checks diversification limits for `bot_id`, opens trade with slippage, and notifies Telegram."""
+        bid = q["bot_id"]
+        meta = BOT_META[bid]
         ticker = q["ticker"]
         asset_type = q["asset_type"]
+        setup_type = q.get("setup_type") or "VCP"
         macro_regime = q.get("macro_regime") or ""
-        vcp = q["vcp"]
-        score = q["score"]
-        raw_price = q["raw_price"]
-        effective_entry = q["effective_entry"]
-        pivot = q["pivot"]
-        dist_pct = q["dist_pct"]
-        proj_vol_val = q["proj_vol_val"]
-        last_low = q["last_low"]
-        real_stop_price = q["real_stop_price"]
-        real_risk_pct = q["real_risk_pct"]
-        fund = q["fund"]
-        news = q["news"]
-        sent = q["sent"]
+        score = float(q["score"])
+        raw_price = float(q["raw_price"])
+        effective_entry = float(q["effective_entry"])
+        pivot = float(q["pivot"])
+        real_stop_price = float(q["real_stop_price"])
+        real_risk_pct = float(q["real_risk_pct"])
+        target_r_mult = float(q.get("target_r_multiple") or 2.0)
         sector = q["sector"]
         sector_rank = q["sector_rank"]
-        priority_score = q["priority_score"]
+        priority_score = float(q["priority_score"])
         priority_breakdown = q["priority_breakdown"]
+        entry_reason = q["entry_reason"]
+        snapshot = q["snapshot"]
 
         slip = float(cfg["slippage_fee_pct"]) / 100.0
         max_pos = int(cfg["max_positions"])
@@ -714,11 +415,11 @@ class AutonomousBotTraderService:
         fx = 1.0 if currency == "EUR" else max(float(fx_rate_eurusd or 1.08), 0.1)
 
         with self.db.connect() as conn:
-            if conn.execute("SELECT id FROM bot_positions WHERE ticker = ?", (ticker,)).fetchone():
+            if conn.execute("SELECT id FROM bot_positions WHERE bot_id = ? AND ticker = ?", (bid, ticker)).fetchone():
                 return {"status": "skipped", "ticker": ticker, "reason": "Já existe posição aberta."}
 
-            equity_eur, cash_eur, _, open_cnt = self._compute_equity_snapshot(conn)
-            open_rows = conn.execute("SELECT asset_type, sector FROM bot_positions").fetchall()
+            equity_eur, cash_eur, _, open_cnt = self._compute_equity_snapshot(conn, bot_id=bid)
+            open_rows = conn.execute("SELECT asset_type, sector FROM bot_positions WHERE bot_id = ?", (bid,)).fetchall()
             open_crypto = sum(1 for r in open_rows if r["asset_type"] == "crypto")
             open_same_sector = sum(1 for r in open_rows if (r["sector"] or "Outro") == sector)
 
@@ -731,9 +432,19 @@ class AutonomousBotTraderService:
                 else:
                     reason = detail_suffix
                 self._insert_log(
-                    conn, ticker, asset_type, "REJECTED", reason, macro_regime,
-                    raw_price, pivot, real_risk_pct, score,
-                    {
+                    conn,
+                    bot_id=bid,
+                    ticker=ticker,
+                    asset_type=asset_type,
+                    decision="REJECTED",
+                    reason=reason,
+                    macro_regime=macro_regime,
+                    price=raw_price,
+                    pivot_price=pivot,
+                    technical_stop_pct=real_risk_pct,
+                    vcp_score=score,
+                    details={
+                        "setup_type": setup_type,
                         "priority_score": priority_score,
                         "priority_breakdown": priority_breakdown,
                         "sector": sector,
@@ -744,77 +455,50 @@ class AutonomousBotTraderService:
 
             if open_cnt >= max_pos:
                 return _reject_limit(f"Limite máximo de {max_pos} posições abertas atingido ({open_cnt}/{max_pos}).")
-
             if asset_type == "crypto" and open_crypto >= max_crypto:
                 return _reject_limit(f"Limite máximo de {max_crypto} posições em Cripto atingido ({open_crypto}/{max_crypto}).")
-
             if sector != "Outro" and open_same_sector >= max_per_sector:
                 return _reject_limit(f"Limite máximo de {max_per_sector} posições no setor {sector} atingido.")
 
             alloc_eur = self._allocation_for_position(equity_eur, cash_eur, max_pos)
             if alloc_eur < 5.0:
                 reason = f"Saldo disponível insuficiente ({cash_eur:.2f}€) para abrir posição."
-                self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, real_risk_pct, score)
+                self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, real_risk_pct, score, bot_id=bid)
                 return {"status": "rejected", "ticker": ticker, "reason": reason}
 
-            # Realistic execution with slippage/fees
             quantity = round((alloc_eur * fx) / effective_entry, 6)
             entry_fee_eur = round(alloc_eur - ((quantity * raw_price) / fx), 4)
             entry_fee_eur = max(entry_fee_eur, round(alloc_eur * slip, 4))
             risk_per_unit = effective_entry - real_stop_price
-            target_2r = round(effective_entry + 2.0 * risk_per_unit, 6)
+            if bid == "institucional":
+                # Classic O'Neil partial target = min(+20%, 2.5R)
+                target_price = round(min(effective_entry * 1.20, effective_entry + target_r_mult * risk_per_unit), 6)
+            else:
+                target_price = round(effective_entry + target_r_mult * risk_per_unit, 6)
             breakeven_px = round(effective_entry * (1.0 + slip), 6)
             initial_risk_eur = round((quantity * risk_per_unit) / fx, 2)
-
-            contr_str = " → ".join(f"-{c:.1f}%" for c in (vcp.get("contractions_pct") or []))
-            entry_reason = (
-                f"Breakout VCP acima de {_fmt_px(pivot)} (+{dist_pct:.1f}%) com volume {proj_vol_val:.2f}x"
-                + (f" ({contr_str})" if contr_str else "")
-                + f". Stop técnico real em {_fmt_px(real_stop_price)} (-{real_risk_pct:.2f}%)."
-                + f" Ranking {priority_score:.1f}/100 ({sector})."
-            )
-
-            snapshot = {
-                "ticker": ticker,
-                "asset_type": asset_type,
-                "sector": sector,
-                "sector_rank": sector_rank,
-                "score": score,
-                "priority_score": priority_score,
-                "priority_breakdown": priority_breakdown,
-                "status": q["candidate"].get("status"),
-                "contractions_pct": vcp.get("contractions_pct") or [],
-                "pivot_price": pivot,
-                "last_contraction_low": last_low,
-                "projected_volume_ratio": proj_vol_val,
-                "rs_rating": q["rs_rating"],
-                "rs_new_high": q["rs_new_high"],
-                "news_sentiment": sent,
-                "top_headlines": [it.get("title") for it in ((news or {}).get("items") or [])[:3]],
-                "earnings_next_date": (fund or {}).get("next_earnings_date"),
-                "slippage_fee_pct": float(cfg["slippage_fee_pct"]),
-            }
 
             now = time.time()
             cur = conn.execute(
                 """
                 INSERT INTO bot_positions (
-                    ticker, asset_type, currency, fx_rate_eurusd,
+                    bot_id, ticker, asset_type, setup_type, currency, fx_rate_eurusd,
                     entry_price, raw_entry_price, entry_cost_eur, fees_eur,
                     quantity, initial_quantity, allocated_eur,
                     initial_stop_price, current_stop_price, initial_risk_pct, initial_risk_eur,
                     target_2r_price, current_price, partial_2r_taken,
-                    breakeven_price, unrealized_pnl_eur, unrealized_pnl_pct,
+                    breakeven_price, hold_8w_rule_active, consecutive_ma_closes_below, last_trailing_check_date,
+                    unrealized_pnl_eur, unrealized_pnl_pct,
                     vcp_score, priority_score, sector, macro_regime, entry_reason, entry_snapshot_json,
                     opened_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0.0, 0.0, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, '', 0.0, 0.0, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
-                    ticker, asset_type, currency, fx,
+                    bid, ticker, asset_type, setup_type, currency, fx,
                     effective_entry, raw_price, alloc_eur, entry_fee_eur,
                     quantity, quantity, alloc_eur,
                     real_stop_price, real_stop_price, real_risk_pct, initial_risk_eur,
-                    target_2r, raw_price,
+                    target_price, raw_price,
                     breakeven_px,
                     score, priority_score, sector, macro_regime, entry_reason, json.dumps(snapshot, default=str),
                     now, now,
@@ -822,9 +506,10 @@ class AutonomousBotTraderService:
             )
             pos_id = cur.lastrowid
             new_cash = round(cash_eur - alloc_eur, 2)
-            conn.execute("UPDATE bot_config SET cash_eur = ?, updated_at = ? WHERE id = 1", (new_cash, now))
+            conn.execute("UPDATE bot_config SET cash_eur = ?, updated_at = ? WHERE bot_id = ?", (new_cash, now, bid))
             self._insert_log(
                 conn,
+                bot_id=bid,
                 ticker=ticker,
                 asset_type=asset_type,
                 decision="EXECUTED_BUY",
@@ -835,31 +520,33 @@ class AutonomousBotTraderService:
                 technical_stop_pct=real_risk_pct,
                 vcp_score=score,
                 details={
+                    "setup_type": setup_type,
                     "allocated_eur": alloc_eur,
                     "quantity": quantity,
                     "stop": real_stop_price,
-                    "target_2r": target_2r,
+                    "target_2r": target_price,
                     "sector": sector,
                     "priority_score": priority_score,
                     "priority_breakdown": priority_breakdown,
                 },
             )
-            self._record_daily_equity(conn)
+            self._record_daily_equity(conn, bot_id=bid)
             pos_dict = dict(conn.execute("SELECT * FROM bot_positions WHERE id = ?", (pos_id,)).fetchone())
 
-        # Dispatch Telegram alert OUTSIDE DB lock
         mkt_label = "Cripto" if asset_type == "crypto" else "Ação"
+        target_lbl = "Alvo Parcial (+20%/2.5R)" if bid == "institucional" else "Alvo Parcial 2R"
         tg_msg = (
+            f"Estratégia: {meta['label']} ({setup_type})\n"
             f"Mercado: {mkt_label} ({currency}) | Setor: {sector}\n"
             f"Entrada (c/ {cfg['slippage_fee_pct']}% slippage): {_fmt_px(effective_entry)} {currency}\n"
             f"Valor Alocado: {alloc_eur:.2f}€ ({quantity:.4f} un. | 1/{max_pos})\n"
             f"Stop Técnico: {_fmt_px(real_stop_price)} (-{real_risk_pct:.2f}% | risco -{initial_risk_eur:.2f}€)\n"
-            f"Alvo Parcial 2R (50%): {_fmt_px(target_2r)}\n"
-            f"Priority Score: {priority_score:.1f}/100 | Score VCP: {score:.1f}/100\n"
+            f"{target_lbl}: {_fmt_px(target_price)}\n"
+            f"Priority Score: {priority_score:.1f}/100 | Score Base: {score:.1f}/100\n"
             f"Motivo: {entry_reason}"
         )
         self.notifier.dispatch(
-            title=f"BOT COMPRA: {ticker}",
+            title=f"{meta['emoji']} {meta['tg_prefix']} COMPRA ({setup_type}): {ticker}",
             message=tg_msg,
             level="success",
             category="BOT_BUY",
@@ -867,7 +554,7 @@ class AutonomousBotTraderService:
             persist_alert=True,
         )
         if self.db is default_db:
-            cloud_backup_service.schedule_sync(f"bot_buy_{ticker}")
+            cloud_backup_service.schedule_sync(f"bot_buy_{bid}_{ticker}")
         return {"status": "opened", "position": pos_dict, "priority_score": priority_score}
 
     def evaluate_and_execute_candidate(
@@ -880,23 +567,89 @@ class AutonomousBotTraderService:
         news_override: Optional[dict[str, Any]] = None,
         projected_vol_override: Optional[float] = None,
         macro_overview: Optional[dict[str, Any]] = None,
+        bot_id: str = "minervini",
+        benchmark_df: Optional[pd.DataFrame] = None,
+        institutional_override: Optional[dict[str, Any]] = None,
+        now_utc: Optional[datetime] = None,
     ) -> dict[str, Any]:
-        """Evaluates and executes a single candidate (delegating to the unified qualification + diversification engine)."""
-        cfg = self.get_config()
+        """Evaluates and executes a single candidate for `bot_id` (100% backward compatible)."""
+        bid = validate_bot_id(bot_id)
+        cfg = self.get_config(bid)
+        ticker = str(candidate["ticker"]).upper()
+        asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
+        macro_audit = normalize_macro_regime(macro_light)
+
+        # Check duplicate open & cooldown for this specific bot_id
+        with self.db.connect() as conn:
+            if conn.execute("SELECT id FROM bot_positions WHERE bot_id = ? AND ticker = ?", (bid, ticker)).fetchone():
+                return {"status": "skipped", "ticker": ticker, "reason": "Já existe posição aberta."}
+            in_cd, rem_days = self._is_in_cooldown(conn, bid, ticker, int(cfg["cooldown_days"]))
+            if in_cd:
+                reason = f"Cooldown ativo: Stop-Loss recente neste ativo (faltam {rem_days}d de {cfg['cooldown_days']}d)."
+                self._insert_log(
+                    conn, ticker, asset_type, "REJECTED", reason, macro_audit,
+                    float(candidate.get("price") or 0), None, None, float(candidate.get("score") or 0), bot_id=bid,
+                )
+                return {"status": "rejected", "ticker": ticker, "reason": reason}
+
+        proj_vol = projected_vol_override
+        if proj_vol is None:
+            if ohlcv_df is not None and not ohlcv_df.empty:
+                dcr_info = compute_dcr_and_volume_runrate(ohlcv_df, ticker=ticker, asset_type=asset_type)
+                proj_vol = dcr_info.get("projected_volume_ratio")
+            if proj_vol is None:
+                proj_vol = (candidate.get("vcp") or {}).get("breakout_volume_ratio")
+        proj_vol_val = float(proj_vol or 0.0)
+
         us_ranks, cr_ranks = extract_sector_rankings(macro_overview)
-        q = self._qualify_candidate(
+
+        def _get_fund(tk: str):
+            if fundamentals_override is not None:
+                return fundamentals_override
+            f, _ = get_fundamentals_and_earnings(tk, force_refresh=False)
+            return f
+
+        def _get_news(tk: str, cname: Optional[str]):
+            if news_override is not None:
+                return news_override
+            return get_asset_news(tk, company_name=cname, limit=8, force_refresh=False)
+
+        def _get_inst(tk: str):
+            if institutional_override is not None:
+                return institutional_override
+            return fetch_institutional_and_quarterly(tk, force_refresh=False)
+
+        q = qualify_candidate_for_bot(
+            bot_id=bid,
             candidate=candidate,
-            macro_light=macro_light,
             cfg=cfg,
             ohlcv_df=ohlcv_df,
-            fundamentals_override=fundamentals_override,
-            news_override=news_override,
-            projected_vol_override=projected_vol_override,
+            benchmark_df=benchmark_df,
+            projected_vol_val=proj_vol_val,
+            get_fundamentals_fn=_get_fund,
+            get_news_fn=_get_news,
+            get_institutional_fn=_get_inst,
             us_sector_ranks=us_ranks,
             crypto_sector_ranks=cr_ranks,
+            macro_regime_audit=macro_audit,
+            now_utc=now_utc,
         )
+        if q["status"] == "rejected":
+            self._log_rejection_dedup(
+                bot_id=bid,
+                ticker=ticker,
+                asset_type=asset_type,
+                reason=q["reason"],
+                macro_regime=macro_audit,
+                price=q.get("price"),
+                pivot_price=q.get("pivot_price"),
+                technical_stop_pct=q.get("technical_stop_pct"),
+                vcp_score=q.get("vcp_score"),
+            )
+            return q
         if q["status"] != "qualified":
             return q
+
         return self._execute_qualified_candidate(q, fx_rate_eurusd=fx_rate_eurusd, cfg=cfg, ranked_mode=False)
 
     def rank_and_execute_candidates(
@@ -909,43 +662,114 @@ class AutonomousBotTraderService:
         fundamentals_map: Optional[dict[str, dict[str, Any]]] = None,
         news_map: Optional[dict[str, dict[str, Any]]] = None,
         projected_vol_map: Optional[dict[str, float]] = None,
+        bot_id: str = "minervini",
+        benchmark_map: Optional[dict[str, pd.DataFrame]] = None,
+        institutional_map: Optional[dict[str, dict[str, Any]]] = None,
+        now_utc: Optional[datetime] = None,
     ) -> dict[str, Any]:
         """
-        2-Phase Ranking & Diversification Engine (zero alphabetical bias):
-        1. Evaluates & qualifies ALL candidates first and computes their Priority Score (0-100).
-        2. Sorts approved candidates strictly by Priority Score DESC.
-        3. Fills available slots respecting max total positions (7), max per sector (2) and max crypto (3),
-           logging overflow/concentration rejections transparently into `bot_decision_log`.
+        2-Phase Priority Ranking & Diversification Engine for one `bot_id` (zero alphabetical bias).
+        Accepts shared in-memory caches (`ohlcv_map`, `fundamentals_map`, `news_map`, `institutional_map`, `benchmark_map`)
+        so all 4 bots share 1 single network fetch on Render Free Tier!
         """
-        cfg = self.get_config()
+        bid = validate_bot_id(bot_id)
+        cfg = self.get_config(bid)
         us_ranks, cr_ranks = extract_sector_rankings(macro_overview)
+        macro_audit = normalize_macro_regime(macro_light)
+
+        # Mutable shared caches (if caller passes dicts, we populate them in-place so sibling bots reuse them!)
+        fund_cache = fundamentals_map if fundamentals_map is not None else {}
+        news_cache = news_map if news_map is not None else {}
+        inst_cache = institutional_map if institutional_map is not None else {}
+        vol_cache = projected_vol_map if projected_vol_map is not None else {}
+
+        def _get_fund(tk: str):
+            if tk not in fund_cache:
+                f, _ = get_fundamentals_and_earnings(tk, force_refresh=False)
+                fund_cache[tk] = f
+            return fund_cache[tk]
+
+        def _get_news(tk: str, cname: Optional[str]):
+            if tk not in news_cache:
+                news_cache[tk] = get_asset_news(tk, company_name=cname, limit=8, force_refresh=False)
+            return news_cache[tk]
+
+        def _get_inst(tk: str):
+            if tk not in inst_cache:
+                inst_cache[tk] = fetch_institutional_and_quarterly(tk, force_refresh=False)
+            return inst_cache[tk]
 
         qualified: list[dict[str, Any]] = []
         rejected_count = 0
 
         for cand in candidates:
             tk = str(cand.get("ticker") or "").upper()
+            if not tk:
+                continue
+            atype = cand.get("asset_type") or ("crypto" if is_crypto_ticker(tk) else "stock")
+
+            # Fast DB gate: already open or cooldown for this specific bot_id
+            with self.db.connect() as conn:
+                if conn.execute("SELECT id FROM bot_positions WHERE bot_id = ? AND ticker = ?", (bid, tk)).fetchone():
+                    continue
+                in_cd, rem_days = self._is_in_cooldown(conn, bid, tk, int(cfg["cooldown_days"]))
+                if in_cd:
+                    reason = f"Cooldown ativo: Stop-Loss recente neste ativo (faltam {rem_days}d de {cfg['cooldown_days']}d)."
+                    self._insert_log(
+                        conn, tk, atype, "REJECTED", reason, macro_audit,
+                        float(cand.get("price") or 0), None, None, float(cand.get("score") or 0), bot_id=bid,
+                    )
+                    rejected_count += 1
+                    continue
+
             df = (ohlcv_map or {}).get(tk)
             if df is None and ohlcv_map is None:
-                df, _, _ = get_ohlcv(tk, period="3mo", force_refresh=False)
+                df, _, _ = get_ohlcv(tk, period="15mo", force_refresh=False)
 
-            q = self._qualify_candidate(
+            if tk not in vol_cache:
+                pv = None
+                if df is not None and not df.empty:
+                    pv = compute_dcr_and_volume_runrate(df, ticker=tk, asset_type=atype).get("projected_volume_ratio")
+                if pv is None:
+                    pv = (cand.get("vcp") or {}).get("breakout_volume_ratio")
+                vol_cache[tk] = float(pv or 0.0)
+            proj_vol_val = float(vol_cache[tk])
+
+            bench_tk = "BTC-USD" if atype == "crypto" else "SPY"
+            bench_df = (benchmark_map or {}).get(bench_tk)
+
+            q = qualify_candidate_for_bot(
+                bot_id=bid,
                 candidate=cand,
-                macro_light=macro_light,
                 cfg=cfg,
                 ohlcv_df=df,
-                fundamentals_override=(fundamentals_map or {}).get(tk),
-                news_override=(news_map or {}).get(tk),
-                projected_vol_override=(projected_vol_map or {}).get(tk),
+                benchmark_df=bench_df,
+                projected_vol_val=proj_vol_val,
+                get_fundamentals_fn=_get_fund,
+                get_news_fn=_get_news,
+                get_institutional_fn=_get_inst,
                 us_sector_ranks=us_ranks,
                 crypto_sector_ranks=cr_ranks,
+                macro_regime_audit=macro_audit,
+                now_utc=now_utc,
             )
             if q["status"] == "qualified":
                 qualified.append(q)
             elif q["status"] == "rejected":
+                self._log_rejection_dedup(
+                    bot_id=bid,
+                    ticker=tk,
+                    asset_type=atype,
+                    reason=q["reason"],
+                    macro_regime=macro_audit,
+                    price=q.get("price"),
+                    pivot_price=q.get("pivot_price"),
+                    technical_stop_pct=q.get("technical_stop_pct"),
+                    vcp_score=q.get("vcp_score"),
+                )
                 rejected_count += 1
 
-        # Rank ALL approved candidates strictly by Priority Score DESC (no alphabetical bias!)
+        # Rank ALL qualified candidates strictly by Priority Score DESC (zero alphabetical bias!)
         qualified.sort(key=lambda item: (-item["priority_score"], -item["score"], item["ticker"]))
 
         opened: list[dict[str, Any]] = []
@@ -957,6 +781,7 @@ class AutonomousBotTraderService:
                 {
                     "rank": rank_idx,
                     "ticker": q["ticker"],
+                    "setup_type": q["setup_type"],
                     "sector": q["sector"],
                     "priority_score": q["priority_score"],
                     "outcome": res["status"],
@@ -969,6 +794,7 @@ class AutonomousBotTraderService:
                 rejected_count += 1
 
         return {
+            "bot_id": bid,
             "opened": opened,
             "rejected": rejected_count,
             "qualified_count": len(qualified),
@@ -976,7 +802,7 @@ class AutonomousBotTraderService:
         }
 
     # ------------------------------------------------------------------
-    # Active Position Monitoring (5-Min Cycle: Gap Stop, 2R Partial, EMA10/SMA20 Trailing)
+    # Unified 5-Min Active Position Monitor (1 Deduplicated Fetch Across All 4 Bots)
     # ------------------------------------------------------------------
     def monitor_open_positions(
         self,
@@ -985,84 +811,124 @@ class AutonomousBotTraderService:
         force_refresh: bool = False,
         respect_market_hours: bool = False,
         now_utc: Optional[datetime] = None,
+        bot_id: Optional[str] = None,
     ) -> dict[str, Any]:
         """
-        Monitors all OPEN bot positions:
-        1. Real Gaps: if bar open < current_stop_price, closes 100% at REAL open price (takes gap loss!).
-        2. Stop-Loss / Breakeven hit: closes 100% with sell slippage.
-        3. Partial 2R: sells 50% at 2R target, credits cash, moves stop to Breakeven (entry + costs).
-        4. Trailing Stop (2nd half after 2R): closes on completed daily close below EMA 10 or SMA 20.
+        Monitors open positions for `bot_id` or ALL 4 bots at once (fetching each unique ticker ONCE!).
+        Applies each bot's authentic exit strategy:
+        - All bots: Real Gap Stop-Loss (`STOP_LOSS_GAP` at real bar open) & Initial Stop / Breakeven
+        - `minervini`:         50% Partial at 2.0R + Breakeven -> Daily close < EMA10 / SMA20
+        - `qullamaggie`:       40/50% Partial at 2.0R OR after 4 sessions if >= 1.5R + BE -> Daily close < SMA10 / SMA20
+        - `institucional`:     8-Week Hold Rule (+20% within 15 biz days -> BE & hold 8w / SMA50) OR 50% at min(+20%, 2.5R) + BE -> 2 consecutive closes < EMA10 (`EMA10_2D`) or < SMA50
+        - `weinstein_squeeze`: 50% Partial at 2.0R + Breakeven -> Daily close < SMA50 / SMA150 / AVWAP OR Stage 3/4 transition
         """
         now_dt = now_utc or datetime.now(timezone.utc)
         now_ts = time.time()
-        cfg = self.get_config()
-        slip = float(cfg["slippage_fee_pct"]) / 100.0
-        ma_mode = (cfg.get("trailing_ma_mode") or "EMA10").upper()
         us_open = is_us_stock_market_hours_lisbon(now_dt)
         us_post_close = is_us_post_close_window_lisbon(now_dt)
 
+        target_bots = [validate_bot_id(bot_id)] if bot_id else list(BOT_IDS)
+        configs = {bid: self.get_config(bid) for bid in target_bots}
+
         with self.db.connect() as conn:
+            placeholders = ", ".join("?" for _ in target_bots)
+            params: list[Any] = list(target_bots)
+            sql = f"SELECT * FROM bot_positions WHERE bot_id IN ({placeholders})"
             if asset_filter in ("stock", "crypto"):
-                rows = conn.execute("SELECT * FROM bot_positions WHERE asset_type = ?", (asset_filter,)).fetchall()
-            else:
-                rows = conn.execute("SELECT * FROM bot_positions").fetchall()
-            positions = [dict(r) for r in rows]
+                sql += " AND asset_type = ?"
+                params.append(asset_filter)
+            positions = [dict(r) for r in conn.execute(sql, params).fetchall()]
 
         if not positions:
             with self.db.connect() as conn:
-                conn.execute("UPDATE bot_config SET last_monitor_at = ? WHERE id = 1", (now_ts,))
-                self._record_daily_equity(conn)
-            return {"checked": 0, "partials": [], "closed": [], "warnings": []}
+                for bid in target_bots:
+                    conn.execute("UPDATE bot_config SET last_monitor_at = ? WHERE bot_id = ?", (now_ts, bid))
+                    self._record_daily_equity(conn, bot_id=bid)
+            return {"checked": 0, "partials": [], "closed": [], "hold_8w_activated": [], "warnings": []}
 
-        # Fetch market snapshots OUTSIDE DB lock
-        snapshots: dict[str, dict[str, Any]] = {}
-        warnings: list[str] = []
-
+        # Deduplicate tickers across ALL 4 bots so each unique ticker is fetched ONCE!
+        unique_tickers: dict[str, str] = {}
         for pos in positions:
             tk = pos["ticker"]
             atype = pos["asset_type"]
             if respect_market_hours and atype == "stock" and not (us_open or us_post_close):
                 continue
+            unique_tickers[tk] = atype
 
+        snapshots: dict[str, dict[str, Any]] = {}
+        warnings: list[str] = []
+
+        # Fetch missing tickers via batch OHLCV (12-15mo so SMA150 & AVWAP are exact!)
+        to_fetch = [tk for tk in unique_tickers.keys() if not (market_overrides and tk in market_overrides)]
+        fetched_dfs: dict[str, pd.DataFrame] = {}
+        if to_fetch:
+            fetched_dfs, _, w = get_batch_ohlcv(to_fetch, period="15mo", force_refresh=force_refresh)
+            warnings.extend(w[:3])
+
+        today_utc_str = now_dt.strftime("%Y-%m-%d")
+
+        for tk, atype in unique_tickers.items():
             if market_overrides and tk in market_overrides:
                 snapshots[tk] = market_overrides[tk]
                 continue
 
-            df, _, w = get_ohlcv(tk, period="3mo", force_refresh=force_refresh)
-            warnings.extend(w[:1])
+            df = fetched_dfs.get(tk)
             if df is None or df.empty:
                 continue
 
             closes = df["close"].astype(float)
             last = df.iloc[-1]
-            prev = df.iloc[-2] if len(df) >= 2 else last
-
-            # Compute EMA 10 and SMA 20
-            ema10_series = closes.ewm(span=10, adjust=False).mean()
-            sma20_series = closes.rolling(20).mean()
-
-            # Determine the most recent COMPLETED daily bar for trailing close check
             last_date = str(last["date"])[:10]
-            today_utc_str = now_dt.strftime("%Y-%m-%d")
-            # For stocks: during open US hours, the previous bar is completed; after close, last bar is completed
-            # For crypto: UTC day completes at midnight, so prev bar is always completed
+
+            ema10_s = closes.ewm(span=10, adjust=False).mean()
+            sma10_s = closes.rolling(10).mean()
+            sma20_s = closes.rolling(20).mean()
+            sma50_s = closes.rolling(50).mean()
+            sma150_s = closes.rolling(150).mean()
+            avwap_info = compute_anchored_vwaps(df) if len(df) >= 20 else {}
+            avwap_pts = avwap_info.get("swing_low") or avwap_info.get("ytd") or []
+            avwap_latest = float(avwap_pts[-1]["value"]) if avwap_pts else None
+            avwap_prev = float(avwap_pts[-2]["value"]) if len(avwap_pts) >= 2 else avwap_latest
+
             if atype == "crypto":
                 completed_idx = -2 if (last_date == today_utc_str and len(df) >= 2) else -1
             else:
                 completed_idx = -2 if (us_open and last_date == today_utc_str and len(df) >= 2) else -1
 
-            comp_close = float(closes.iloc[completed_idx])
-            comp_date = str(df.iloc[completed_idx]["date"])[:10]
-            comp_ma = (
-                float(ema10_series.iloc[completed_idx])
-                if ma_mode == "EMA10"
-                else (float(sma20_series.iloc[completed_idx]) if pd.notna(sma20_series.iloc[completed_idx]) else None)
+            def _at(series: pd.Series, idx: int) -> Optional[float]:
+                try:
+                    val = series.iloc[idx]
+                    return round(float(val), 6) if pd.notna(val) else None
+                except Exception:
+                    return None
+
+            comp_sma150 = _at(sma150_s, completed_idx)
+            prev_sma150 = _at(sma150_s, completed_idx - 20) if len(df) >= 175 else None
+            sma150_slope = (
+                round(((comp_sma150 - prev_sma150) / prev_sma150) * 100.0, 2)
+                if (comp_sma150 and prev_sma150 and prev_sma150 > 0)
+                else 0.0
             )
-            latest_ma = (
-                float(ema10_series.iloc[-1])
-                if ma_mode == "EMA10"
-                else (float(sma20_series.iloc[-1]) if pd.notna(sma20_series.iloc[-1]) else None)
-            )
+            comp_avwap = avwap_prev if completed_idx == -2 else avwap_latest
+
+            comp_ma_map = {
+                "EMA10": _at(ema10_s, completed_idx),
+                "EMA10_2D": _at(ema10_s, completed_idx),
+                "SMA10": _at(sma10_s, completed_idx),
+                "SMA20": _at(sma20_s, completed_idx),
+                "SMA50": _at(sma50_s, completed_idx),
+                "SMA150": comp_sma150,
+                "AVWAP": round(comp_avwap, 6) if comp_avwap is not None else None,
+            }
+            latest_ma_map = {
+                "EMA10": _at(ema10_s, -1),
+                "EMA10_2D": _at(ema10_s, -1),
+                "SMA10": _at(sma10_s, -1),
+                "SMA20": _at(sma20_s, -1),
+                "SMA50": _at(sma50_s, -1),
+                "SMA150": _at(sma150_s, -1),
+                "AVWAP": round(avwap_latest, 6) if avwap_latest is not None else None,
+            }
 
             snapshots[tk] = {
                 "open": float(last["open"]),
@@ -1070,18 +936,28 @@ class AutonomousBotTraderService:
                 "low": float(last["low"]),
                 "close": float(last["close"]),
                 "bar_date": last_date,
-                "completed_close": comp_close,
-                "completed_date": comp_date,
-                "completed_ma": round(comp_ma, 6) if comp_ma is not None else None,
-                "latest_ma": round(latest_ma, 6) if latest_ma is not None else None,
+                "completed_close": float(closes.iloc[completed_idx]),
+                "completed_date": str(df.iloc[completed_idx]["date"])[:10],
+                "completed_ma_map": comp_ma_map,
+                "latest_ma_map": latest_ma_map,
+                "sma150_slope_pct": sma150_slope,
             }
 
         partials_done: list[dict[str, Any]] = []
         closed_done: list[dict[str, Any]] = []
+        hold_8w_events: list[dict[str, Any]] = []
         pending_telegram: list[dict[str, Any]] = []
+        touched_bots: set[str] = set()
 
         with self.db.connect() as conn:
             for pos in positions:
+                bid = pos["bot_id"]
+                meta = BOT_META[bid]
+                cfg = configs[bid]
+                slip = float(cfg["slippage_fee_pct"]) / 100.0
+                ma_mode = str(cfg.get("trailing_ma_mode") or meta["default_trailing_mode"]).upper()
+                partial_pct = float(cfg.get("partial_exit_pct") or 50.0) / 100.0
+
                 tk = pos["ticker"]
                 snap = snapshots.get(tk)
                 if not snap:
@@ -1092,10 +968,17 @@ class AutonomousBotTraderService:
                 bar_low = float(snap.get("low", snap["close"]))
                 live_px = float(snap["close"])
                 bar_date = str(snap.get("bar_date") or "")
-                opened_date = datetime.fromtimestamp(float(pos["opened_at"]), tz=timezone.utc).strftime("%Y-%m-%d")
+                opened_at = float(pos["opened_at"])
+                opened_date = datetime.fromtimestamp(opened_at, tz=timezone.utc).strftime("%Y-%m-%d")
                 is_after_entry_bar = (bar_date > opened_date) if bar_date else False
+                elapsed_days = float(snap.get("elapsed_days_override")) if snap.get("elapsed_days_override") is not None else max(0.0, (now_ts - opened_at) / 86400.0)
 
                 entry_px = float(pos["entry_price"])
+                init_stop = float(pos["initial_stop_price"])
+                risk_1r = max(entry_px - init_stop, 1e-6)
+                live_r = (live_px - entry_px) / risk_1r
+                live_gain_pct = ((live_px - entry_px) / max(entry_px, 1e-6)) * 100.0
+
                 qty = float(pos["quantity"])
                 init_qty = float(pos["initial_quantity"])
                 alloc_eur = float(pos["allocated_eur"])
@@ -1109,23 +992,42 @@ class AutonomousBotTraderService:
                 partial_at = pos.get("partial_2r_at")
                 fees_acc = float(pos["fees_eur"] or 0.0)
                 be_px = float(pos["breakeven_price"])
-                latest_ma = snap.get("latest_ma")
+                hold_8w = int(pos.get("hold_8w_rule_active") or 0)
+                consec_below = int(pos.get("consecutive_ma_closes_below") or 0)
+                last_check_dt = str(pos.get("last_trailing_check_date") or "")
 
-                # --- STEP A: Real Gap Stop-Loss / Stop-Loss Check FIRST (Safety priority!) ---
+                comp_ma_map = snap.get("completed_ma_map") or {}
+                latest_ma_map = snap.get("latest_ma_map") or {}
+                ma_lookup = "EMA10" if ma_mode == "EMA10_2D" else ma_mode
+                comp_ma = (
+                    comp_ma_map.get(ma_mode)
+                    if comp_ma_map.get(ma_mode) is not None
+                    else (comp_ma_map.get(ma_lookup) if comp_ma_map else snap.get("completed_ma"))
+                )
+                latest_ma = (
+                    latest_ma_map.get(ma_mode)
+                    if latest_ma_map.get(ma_mode) is not None
+                    else (latest_ma_map.get(ma_lookup) if latest_ma_map else snap.get("latest_ma"))
+                )
+                comp_sma50 = comp_ma_map.get("SMA50", snap.get("completed_sma50"))
+                comp_sma150 = comp_ma_map.get("SMA150", snap.get("completed_sma150"))
+                sma150_slope = float(snap.get("sma150_slope_pct") or 0.0)
+
+                # --- STEP A: Real Gap Stop-Loss / Stop-Loss / Breakeven FIRST (All 4 Bots) ---
                 gap_hit = bool(is_after_entry_bar and bar_open < stop_px)
                 stop_hit = bool(gap_hit or live_px <= stop_px or (is_after_entry_bar and bar_low <= stop_px))
 
                 if stop_hit:
                     if gap_hit:
-                        exec_raw = bar_open  # REAL GAP EXECUTION — no fake fill at stop!
-                        exit_type = "BREAKEVEN" if (partial_taken == 1 and bar_open >= entry_px * 0.995) else "STOP_LOSS_GAP"
+                        exec_raw = bar_open
+                        exit_type = "BREAKEVEN" if ((partial_taken == 1 or hold_8w == 1) and bar_open >= entry_px * 0.995) else "STOP_LOSS_GAP"
                         exit_reason = f"Gap de abertura abaixo do stop ({_fmt_px(bar_open)} < stop {_fmt_px(stop_px)}): fechado ao preço real de abertura."
                     else:
                         exec_raw = min(stop_px, live_px)
-                        exit_type = "BREAKEVEN" if partial_taken == 1 else "STOP_LOSS"
+                        exit_type = "BREAKEVEN" if (partial_taken == 1 or hold_8w == 1) else "STOP_LOSS"
                         exit_reason = (
-                            f"Stop de Breakeven atingido ({_fmt_px(exec_raw)}) após parcial 2R."
-                            if partial_taken == 1
+                            f"Stop de Breakeven atingido ({_fmt_px(exec_raw)}) após proteção de lucro."
+                            if (partial_taken == 1 or hold_8w == 1)
                             else f"Stop Técnico atingido ({_fmt_px(exec_raw)} <= {_fmt_px(stop_px)})."
                         )
 
@@ -1134,36 +1036,98 @@ class AutonomousBotTraderService:
                     )
                     closed_done.append(closed_rec)
                     pending_telegram.append(tg_payload)
+                    touched_bots.add(bid)
                     continue
 
-                # --- STEP B: 2R Partial Take-Profit (50% sold + Stop moved to Breakeven!) ---
-                hit_2r = bool(partial_taken == 0 and (live_px >= target_2r or (is_after_entry_bar and bar_high >= target_2r)))
-                if hit_2r:
-                    exec_2r_raw = max(target_2r, live_px) if live_px >= target_2r else target_2r
-                    exec_2r_net = round(exec_2r_raw * (1.0 - slip), 6)
-                    sell_qty = round(qty * 0.5, 6)
+                # --- STEP B1: O'Neil 8-Week Hold Rule (`institucional` ONLY!) ---
+                if bid == "institucional" and partial_taken == 0 and hold_8w == 0:
+                    if elapsed_days <= 21.0 and live_gain_pct >= 20.0:
+                        hold_8w = 1
+                        stop_px = max(stop_px, be_px)
+                        pos["hold_8w_rule_active"] = 1
+                        pos["current_stop_price"] = stop_px
+                        conn.execute(
+                            "UPDATE bot_positions SET hold_8w_rule_active = 1, current_stop_price = ?, updated_at = ? WHERE id = ?",
+                            (stop_px, now_ts, pos["id"]),
+                        )
+                        reason_8w = (
+                            f"🏆 Regra das 8 Semanas (O'Neil) ativada: +{live_gain_pct:.1f}% em {elapsed_days:.1f}d (≤ 3 semanas). "
+                            f"Stop movido para Breakeven ({_fmt_px(stop_px)}); sem venda parcial até completar 8 semanas ou perda da SMA 50."
+                        )
+                        self._insert_log(
+                            conn, tk, pos["asset_type"], "HOLD_8W_RULE", reason_8w,
+                            pos["macro_regime"], live_px, None, pos["initial_risk_pct"], pos["vcp_score"],
+                            {"gain_pct": round(live_gain_pct, 2), "elapsed_days": round(elapsed_days, 1)}, bot_id=bid,
+                        )
+                        hold_8w_events.append({"bot_id": bid, "ticker": tk, "gain_pct": round(live_gain_pct, 2)})
+                        touched_bots.add(bid)
+                        pending_telegram.append(
+                            {
+                                "title": f"{meta['emoji']} {meta['tg_prefix']} 🏆 8-WEEK HOLD ATIVADO: {tk}",
+                                "message": (
+                                    f"Ganho explosivo: +{live_gain_pct:.2f}% em {elapsed_days:.1f} dias!\n"
+                                    f"Regra O'Neil: stop movido para Breakeven ({_fmt_px(stop_px)}) e posição mantida sem parcial até 8 semanas (ou perda da SMA 50)."
+                                ),
+                                "level": "success",
+                                "category": "BOT_PARTIAL_2R",
+                                "ticker": tk,
+                            }
+                        )
+
+                # --- STEP B2: Strategy-Specific Partial Profit + Breakeven ---
+                hit_partial = False
+                partial_trigger_label = "Alvo 2R"
+                exec_partial_raw = target_2r
+
+                if partial_taken == 0 and hold_8w == 0:
+                    if bid == "qullamaggie":
+                        hit_2r = bool(live_px >= target_2r or (is_after_entry_bar and bar_high >= target_2r))
+                        hit_4d = bool(elapsed_days >= 4.0 and live_r >= 1.5)
+                        if hit_2r:
+                            hit_partial = True
+                            partial_trigger_label = "Alvo 2R (Qullamaggie)"
+                            exec_partial_raw = max(target_2r, live_px) if live_px >= target_2r else target_2r
+                        elif hit_4d:
+                            hit_partial = True
+                            partial_trigger_label = f"Regra 4 Sessões (≥1.5R: +{live_r:.2f}R)"
+                            exec_partial_raw = live_px
+                    elif bid == "institucional":
+                        # min(+20%, 2.5R) — already stored in target_2r_price!
+                        if live_px >= target_2r or (is_after_entry_bar and bar_high >= target_2r) or live_gain_pct >= 20.0:
+                            hit_partial = True
+                            partial_trigger_label = "Alvo Clássico O'Neil (+20% / 2.5R)"
+                            exec_partial_raw = max(target_2r, live_px) if live_px >= target_2r else target_2r
+                    else:
+                        # Minervini & Weinstein: classic 2.0R
+                        if live_px >= target_2r or (is_after_entry_bar and bar_high >= target_2r):
+                            hit_partial = True
+                            partial_trigger_label = "Alvo 2R"
+                            exec_partial_raw = max(target_2r, live_px) if live_px >= target_2r else target_2r
+
+                if hit_partial:
+                    exec_p_net = round(exec_partial_raw * (1.0 - slip), 6)
+                    sell_qty = round(qty * partial_pct, 6)
                     rem_qty = round(qty - sell_qty, 6)
 
-                    gross_eur = (sell_qty * exec_2r_raw) / fx
-                    net_proceeds = round((sell_qty * exec_2r_net) / fx, 2)
+                    gross_eur = (sell_qty * exec_partial_raw) / fx
+                    net_proceeds = round((sell_qty * exec_p_net) / fx, 2)
                     sell_fee = round(max(gross_eur - net_proceeds, 0.0), 4)
-                    half_cost_eur = alloc_eur * (sell_qty / max(init_qty, 1e-9))
-                    booked_pnl = round(net_proceeds - half_cost_eur, 2)
-                    booked_pct = round((booked_pnl / max(half_cost_eur, 0.01)) * 100.0, 2)
+                    part_cost_eur = alloc_eur * (sell_qty / max(init_qty, 1e-9))
+                    booked_pnl = round(net_proceeds - part_cost_eur, 2)
+                    booked_pct = round((booked_pnl / max(part_cost_eur, 0.01)) * 100.0, 2)
 
                     qty = rem_qty
                     partial_taken = 1
-                    partial_price = exec_2r_net
+                    partial_price = exec_p_net
                     partial_pnl_eur = round(partial_pnl_eur + booked_pnl, 2)
                     partial_proceeds_eur = round(partial_proceeds_eur + net_proceeds, 2)
                     partial_at = now_ts
                     fees_acc = round(fees_acc + sell_fee, 4)
                     stop_px = max(stop_px, be_px)
 
-                    # Credit cash & persist reduced quantity immediately so equity snapshot is exact
-                    cur_cash = float(conn.execute("SELECT cash_eur FROM bot_config WHERE id = 1").fetchone()["cash_eur"])
+                    cur_cash = float(conn.execute("SELECT cash_eur FROM bot_config WHERE bot_id = ?", (bid,)).fetchone()["cash_eur"])
                     new_cash = round(cur_cash + net_proceeds, 2)
-                    conn.execute("UPDATE bot_config SET cash_eur = ?, updated_at = ? WHERE id = 1", (new_cash, now_ts))
+                    conn.execute("UPDATE bot_config SET cash_eur = ?, updated_at = ? WHERE bot_id = ?", (new_cash, now_ts, bid))
                     conn.execute(
                         """
                         UPDATE bot_positions
@@ -1179,8 +1143,6 @@ class AutonomousBotTraderService:
                             pos["id"],
                         ),
                     )
-
-                    # Update pos dict in memory before possible subsequent updates
                     pos["quantity"] = qty
                     pos["partial_2r_taken"] = 1
                     pos["partial_2r_price"] = partial_price
@@ -1190,29 +1152,31 @@ class AutonomousBotTraderService:
                     pos["fees_eur"] = fees_acc
                     pos["current_stop_price"] = stop_px
 
+                    pct_int = int(round(partial_pct * 100))
                     reason_2r = (
-                        f"Alvo 2R atingido em {_fmt_px(exec_2r_net)}: vendidos 50% (+{booked_pnl:.2f}€ / {booked_pct:+.2f}%) "
-                        f"e Stop movido para Breakeven ({_fmt_px(stop_px)}). Restantes 50% em Trailing {ma_mode}."
+                        f"{partial_trigger_label} atingido em {_fmt_px(exec_p_net)}: vendidos {pct_int}% ({booked_pnl:+.2f}€ / {booked_pct:+.2f}%) "
+                        f"e Stop movido para Breakeven ({_fmt_px(stop_px)}). Restante em Trailing {ma_mode}."
                     )
                     self._insert_log(
                         conn, tk, pos["asset_type"], "PARTIAL_2R", reason_2r,
-                        pos["macro_regime"], exec_2r_net, None, pos["initial_risk_pct"], pos["vcp_score"],
-                        {"booked_pnl_eur": booked_pnl, "new_stop_be": stop_px},
+                        pos["macro_regime"], exec_p_net, None, pos["initial_risk_pct"], pos["vcp_score"],
+                        {"booked_pnl_eur": booked_pnl, "new_stop_be": stop_px, "partial_pct": pct_int}, bot_id=bid,
                     )
-                    partials_done.append({"ticker": tk, "price": exec_2r_net, "pnl_eur": booked_pnl, "new_stop": stop_px})
+                    partials_done.append({"bot_id": bid, "ticker": tk, "price": exec_p_net, "pnl_eur": booked_pnl, "new_stop": stop_px})
+                    touched_bots.add(bid)
 
-                    eq_now, cash_now, _, _ = self._compute_equity_snapshot(conn)
-                    dur_h = max(0.01, (now_ts - float(pos["opened_at"])) / 3600.0)
+                    eq_now, cash_now, _, _ = self._compute_equity_snapshot(conn, bot_id=bid)
+                    dur_h = max(0.01, (now_ts - opened_at) / 3600.0)
                     pending_telegram.append(
                         {
-                            "title": f"BOT PARCIAL 2R (50%): {tk}",
+                            "title": f"{meta['emoji']} {meta['tg_prefix']} PARCIAL ({pct_int}%): {tk}",
                             "message": (
-                                f"Tipo: Saída Parcial 2R (50%) + Breakeven\n"
-                                f"Entrada: {_fmt_px(entry_px)} → Parcial: {_fmt_px(exec_2r_net)} {pos['currency']}\n"
+                                f"Tipo: {partial_trigger_label} + Breakeven\n"
+                                f"Entrada: {_fmt_px(entry_px)} → Parcial: {_fmt_px(exec_p_net)} {pos['currency']}\n"
                                 f"Lucro Realizado (líquido): {booked_pnl:+.2f}€ ({booked_pct:+.2f}%)\n"
-                                f"Novo Stop (restantes 50%): {_fmt_px(stop_px)} (Breakeven) + Trailing {ma_mode}\n"
+                                f"Novo Stop (restante): {_fmt_px(stop_px)} (Breakeven) + Trailing {ma_mode}\n"
                                 f"Duração: {_format_duration_pt(dur_h)}\n"
-                                f"Carteira: Saldo {cash_now:.2f}€ | Equity {eq_now:.2f}€"
+                                f"Carteira {meta['short_label']}: Saldo {cash_now:.2f}€ | Equity {eq_now:.2f}€"
                             ),
                             "level": "success",
                             "category": "BOT_PARTIAL_2R",
@@ -1220,38 +1184,88 @@ class AutonomousBotTraderService:
                         }
                     )
 
-                # --- STEP C: Trailing Stop on Completed Daily Close below EMA10 / SMA20 (2nd half only!) ---
+                # --- STEP C: Strategy-Specific Trailing Stop on Completed Daily Bar ---
                 comp_close = snap.get("completed_close")
-                comp_ma = snap.get("completed_ma")
                 comp_date = str(snap.get("completed_date") or "")
                 partial_date = (
                     datetime.fromtimestamp(float(partial_at), tz=timezone.utc).strftime("%Y-%m-%d")
                     if partial_at
                     else opened_date
                 )
-                trailing_triggered = bool(
-                    partial_taken == 1
-                    and comp_close is not None
-                    and comp_ma is not None
-                    and float(comp_close) < float(comp_ma)
+                valid_completed_day = bool(
+                    comp_close is not None
                     and (not comp_date or comp_date >= partial_date)
                     and (snap.get("force_daily_close_check") or comp_date > opened_date)
                 )
 
+                trailing_triggered = False
+                exit_type = f"TRAILING_{ma_mode}"
+                exit_reason = ""
+
+                if valid_completed_day:
+                    c_close_val = float(comp_close)
+
+                    if bid == "institucional" and hold_8w == 1 and elapsed_days < 56.0:
+                        # Inside O'Neil 8-Week Hold Rule: exit ONLY on daily close below SMA 50
+                        if comp_sma50 is not None and c_close_val < float(comp_sma50):
+                            trailing_triggered = True
+                            exit_type = "TRAILING_SMA50"
+                            exit_reason = (
+                                f"Fecho diário ({_fmt_px(c_close_val)}) abaixo da SMA 50 ({_fmt_px(float(comp_sma50))}) "
+                                f"durante 8-Week Hold: posição encerrada."
+                            )
+                    elif partial_taken == 1 or (bid == "institucional" and hold_8w == 1 and elapsed_days >= 56.0):
+                        if bid == "institucional" and ma_mode == "EMA10_2D":
+                            # Morales 7-Week Rule: 2 CONSECUTIVE completed daily closes below EMA 10
+                            if comp_ma is not None and comp_date and comp_date != last_check_dt:
+                                last_check_dt = comp_date
+                                if c_close_val < float(comp_ma):
+                                    consec_below += 1
+                                else:
+                                    consec_below = 0
+                                if consec_below >= 2:
+                                    trailing_triggered = True
+                                    exit_type = "TRAILING_EMA10_2D"
+                                    exit_reason = (
+                                        f"2 fechos diários consecutivos abaixo da EMA 10 ({_fmt_px(c_close_val)} < {_fmt_px(float(comp_ma))}): "
+                                        f"restante encerrado (Regra Morales)."
+                                    )
+                        elif bid == "weinstein_squeeze":
+                            # Weinstein: configured MA (SMA50 / SMA150 / AVWAP) OR Stage 3/4 transition
+                            if comp_sma150 is not None and c_close_val < float(comp_sma150) and sma150_slope < 0.0:
+                                trailing_triggered = True
+                                exit_type = "TRAILING_STAGE3_4"
+                                exit_reason = (
+                                    f"Transição Weinstein para Stage 3/4: fecho ({_fmt_px(c_close_val)}) abaixo da SMA 150 "
+                                    f"({_fmt_px(float(comp_sma150))}, inclinação {sma150_slope:+.2f}%)."
+                                )
+                            elif comp_ma is not None and c_close_val < float(comp_ma):
+                                trailing_triggered = True
+                                exit_type = f"TRAILING_{ma_mode}"
+                                exit_reason = (
+                                    f"Fecho diário ({_fmt_px(c_close_val)}) abaixo de {ma_mode} ({_fmt_px(float(comp_ma))}): "
+                                    f"2.ª metade encerrada."
+                                )
+                        else:
+                            # Minervini (EMA10/SMA20), Qullamaggie (SMA10/SMA20), Institucional (SMA50)
+                            if comp_ma is not None and c_close_val < float(comp_ma):
+                                trailing_triggered = True
+                                exit_type = f"TRAILING_{ma_mode}"
+                                exit_reason = (
+                                    f"Fecho diário ({_fmt_px(c_close_val)}) abaixo da {ma_mode} ({_fmt_px(float(comp_ma))}): "
+                                    f"restante encerrado para proteger tendência."
+                                )
+
                 if trailing_triggered:
-                    exit_type = f"TRAILING_{ma_mode}"
-                    exit_reason = (
-                        f"Fecho diário ({_fmt_px(float(comp_close))}) abaixo da {ma_mode} ({_fmt_px(float(comp_ma))}): "
-                        f"restantes 50% encerrados para proteger tendência."
-                    )
                     closed_rec, tg_payload = self._close_position_in_tx(
                         conn, pos, live_px, exit_type, exit_reason, slip, now_ts
                     )
                     closed_done.append(closed_rec)
                     pending_telegram.append(tg_payload)
+                    touched_bots.add(bid)
                     continue
 
-                # --- Otherwise update live mark-to-market on open position ---
+                # --- Otherwise update mark-to-market & trailing counters ---
                 rem_val_eur = (qty * live_px * (1.0 - slip)) / fx
                 total_cur_val_eur = partial_proceeds_eur + rem_val_eur
                 unr_pnl_eur = round(total_cur_val_eur - alloc_eur, 2)
@@ -1263,33 +1277,35 @@ class AutonomousBotTraderService:
                     SET quantity = ?, current_price = ?, current_stop_price = ?,
                         partial_2r_taken = ?, partial_2r_price = ?, partial_2r_pnl_eur = ?,
                         partial_2r_proceeds_eur = ?, partial_2r_at = ?, fees_eur = ?,
-                        trailing_ma_value = ?, unrealized_pnl_eur = ?, unrealized_pnl_pct = ?,
-                        updated_at = ?
+                        trailing_ma_value = ?, hold_8w_rule_active = ?,
+                        consecutive_ma_closes_below = ?, last_trailing_check_date = ?,
+                        unrealized_pnl_eur = ?, unrealized_pnl_pct = ?, updated_at = ?
                     WHERE id = ?
                     """,
                     (
                         qty, live_px, stop_px,
                         partial_taken, partial_price, partial_pnl_eur,
                         partial_proceeds_eur, partial_at, fees_acc,
-                        latest_ma, unr_pnl_eur, unr_pnl_pct,
-                        now_ts, pos["id"],
+                        latest_ma, hold_8w, consec_below, last_check_dt,
+                        unr_pnl_eur, unr_pnl_pct, now_ts, pos["id"],
                     ),
                 )
 
-            conn.execute("UPDATE bot_config SET last_monitor_at = ?, updated_at = ? WHERE id = 1", (now_ts, now_ts))
-            self._record_daily_equity(conn)
+            for bid in target_bots:
+                conn.execute("UPDATE bot_config SET last_monitor_at = ?, updated_at = ? WHERE bot_id = ?", (now_ts, now_ts, bid))
+                self._record_daily_equity(conn, bot_id=bid)
 
-        # Dispatch Telegram notifications safely outside SQLite transaction
         for n_item in pending_telegram:
             self.notifier.dispatch(**n_item, persist_alert=True)
 
-        if (partials_done or closed_done) and self.db is default_db:
-            cloud_backup_service.schedule_sync("bot_exit")
+        if (partials_done or closed_done or hold_8w_events) and self.db is default_db:
+            cloud_backup_service.schedule_sync(f"bot_exit_{'_'.join(sorted(touched_bots))}")
 
         return {
             "checked": len(snapshots),
             "partials": partials_done,
             "closed": closed_done,
+            "hold_8w_activated": hold_8w_events,
             "warnings": list(dict.fromkeys(warnings)),
         }
 
@@ -1303,7 +1319,8 @@ class AutonomousBotTraderService:
         slip: float,
         now_ts: float,
     ) -> tuple[dict[str, Any], dict[str, Any]]:
-        """Atomically closes an open bot position inside an existing SQLite transaction."""
+        bid = pos["bot_id"]
+        meta = BOT_META[bid]
         tk = pos["ticker"]
         qty = float(pos["quantity"])
         init_qty = float(pos["initial_quantity"])
@@ -1315,6 +1332,7 @@ class AutonomousBotTraderService:
         partial_proceeds = float(pos["partial_2r_proceeds_eur"] or 0.0)
         partial_pnl = float(pos["partial_2r_pnl_eur"] or 0.0)
         partial_price = pos.get("partial_2r_price")
+        hold_8w = int(pos.get("hold_8w_rule_active") or 0)
         fees_acc = float(pos["fees_eur"] or 0.0)
 
         effective_exit = round(exec_raw_price * (1.0 - slip), 6)
@@ -1329,30 +1347,29 @@ class AutonomousBotTraderService:
         r_mult = round(net_pnl_eur / init_risk_eur, 2)
         duration_h = round(max(0.01, (now_ts - float(pos["opened_at"])) / 3600.0), 2)
 
-        # Credit cash & delete from open positions
-        cur_cash = float(conn.execute("SELECT cash_eur FROM bot_config WHERE id = 1").fetchone()["cash_eur"])
+        cur_cash = float(conn.execute("SELECT cash_eur FROM bot_config WHERE bot_id = ?", (bid,)).fetchone()["cash_eur"])
         new_cash = round(cur_cash + net_rem_eur, 2)
-        conn.execute("UPDATE bot_config SET cash_eur = ?, updated_at = ? WHERE id = 1", (new_cash, now_ts))
+        conn.execute("UPDATE bot_config SET cash_eur = ?, updated_at = ? WHERE bot_id = ?", (new_cash, now_ts, bid))
         conn.execute("DELETE FROM bot_positions WHERE id = ?", (pos["id"],))
 
         cur = conn.execute(
             """
             INSERT INTO bot_trades_history (
-                ticker, asset_type, currency, fx_rate_eurusd,
+                bot_id, ticker, asset_type, setup_type, currency, fx_rate_eurusd,
                 entry_price, exit_price, initial_quantity, allocated_eur,
                 initial_stop_price, initial_risk_pct, target_2r_price,
-                partial_2r_taken, partial_2r_price, partial_2r_pnl_eur,
+                partial_2r_taken, partial_2r_price, partial_2r_pnl_eur, hold_8w_rule_active,
                 net_pnl_eur, net_pnl_pct, fees_eur, r_multiple,
                 exit_type, exit_reason, duration_hours,
                 vcp_score, priority_score, sector, macro_regime, entry_reason, entry_snapshot_json,
                 opened_at, closed_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
-                tk, pos["asset_type"], pos["currency"], fx,
+                bid, tk, pos["asset_type"], str(pos.get("setup_type") or "VCP"), pos["currency"], fx,
                 entry_px, effective_exit, init_qty, alloc_eur,
                 float(pos["initial_stop_price"]), float(pos["initial_risk_pct"]), float(pos["target_2r_price"]),
-                partial_taken, partial_price, partial_pnl,
+                partial_taken, partial_price, partial_pnl, hold_8w,
                 net_pnl_eur, net_pnl_pct, total_fees, r_mult,
                 exit_type, exit_reason, duration_h,
                 float(pos["vcp_score"] or 0.0), float(pos.get("priority_score") or 0.0),
@@ -1362,32 +1379,42 @@ class AutonomousBotTraderService:
             ),
         )
         trade_rec = dict(conn.execute("SELECT * FROM bot_trades_history WHERE id = ?", (cur.lastrowid,)).fetchone())
+        try:
+            trade_rec["entry_snapshot"] = json.loads(trade_rec.get("entry_snapshot_json") or "{}")
+        except Exception:
+            trade_rec["entry_snapshot"] = {}
 
         self._insert_log(
             conn, tk, pos["asset_type"], "EXECUTED_SELL",
             f"[{exit_type}] {exit_reason} Resultado líquido: {net_pnl_eur:+.2f}€ ({net_pnl_pct:+.2f}%).",
             pos["macro_regime"], effective_exit, None, float(pos["initial_risk_pct"]), float(pos["vcp_score"] or 0.0),
-            {"exit_type": exit_type, "net_pnl_eur": net_pnl_eur, "r_multiple": r_mult},
+            {"exit_type": exit_type, "net_pnl_eur": net_pnl_eur, "r_multiple": r_mult}, bot_id=bid,
         )
-        eq_now, cash_now, _, _ = self._compute_equity_snapshot(conn)
+        eq_now, cash_now, _, _ = self._compute_equity_snapshot(conn, bot_id=bid)
 
         exit_labels = {
             "STOP_LOSS": "Stop-Loss",
             "STOP_LOSS_GAP": "Stop-Loss (Gap Real)",
             "BREAKEVEN": "Breakeven",
             "TRAILING_EMA10": "Trailing Stop (EMA 10)",
+            "TRAILING_EMA10_2D": "Trailing Stop (2d EMA 10)",
+            "TRAILING_SMA10": "Trailing Stop (SMA 10)",
             "TRAILING_SMA20": "Trailing Stop (SMA 20)",
+            "TRAILING_SMA50": "Trailing Stop (SMA 50)",
+            "TRAILING_SMA150": "Trailing Stop (SMA 150)",
+            "TRAILING_AVWAP": "Trailing Stop (AVWAP)",
+            "TRAILING_STAGE3_4": "Transição Stage 3/4",
             "MANUAL_CLOSE": "Fecho Manual",
         }
         tg_level = "success" if net_pnl_eur > 0 else ("info" if abs(net_pnl_eur) < 0.25 else "danger")
         tg_payload = {
-            "title": f"BOT FECHO ({exit_labels.get(exit_type, exit_type)}): {tk}",
+            "title": f"{meta['emoji']} {meta['tg_prefix']} FECHO ({exit_labels.get(exit_type, exit_type)}): {tk}",
             "message": (
                 f"Entrada: {_fmt_px(entry_px)} → Saída: {_fmt_px(effective_exit)} {pos['currency']}\n"
                 f"Resultado Líquido: {net_pnl_eur:+.2f}€ ({net_pnl_pct:+.2f}% | {r_mult:+.2f}R)\n"
                 f"Taxas/Slippage totais: -{total_fees:.2f}€ | Duração: {_format_duration_pt(duration_h)}\n"
                 f"Motivo: {exit_reason}\n"
-                f"Carteira: Saldo {cash_now:.2f}€ | Equity {eq_now:.2f}€"
+                f"Carteira {meta['short_label']}: Saldo {cash_now:.2f}€ | Equity {eq_now:.2f}€"
             ),
             "level": tg_level,
             "category": "BOT_SELL",
@@ -1396,14 +1423,15 @@ class AutonomousBotTraderService:
         return trade_rec, tg_payload
 
     def manual_close_position(self, position_id: int, exit_price_override: Optional[float] = None) -> dict[str, Any]:
-        """Emergency manual close button from the UI."""
-        cfg = self.get_config()
-        slip = float(cfg["slippage_fee_pct"]) / 100.0
         with self.db.connect() as conn:
             row = conn.execute("SELECT * FROM bot_positions WHERE id = ?", (position_id,)).fetchone()
             if not row:
                 raise KeyError(f"Posição #{position_id} não encontrada.")
             pos = dict(row)
+
+        bid = pos["bot_id"]
+        cfg = self.get_config(bid)
+        slip = float(cfg["slippage_fee_pct"]) / 100.0
 
         exec_px = exit_price_override
         if exec_px is None or exec_px <= 0:
@@ -1417,65 +1445,30 @@ class AutonomousBotTraderService:
                 raise KeyError(f"Posição #{position_id} já foi fechada.")
             closed_rec, tg_payload = self._close_position_in_tx(
                 conn, dict(row), float(exec_px), "MANUAL_CLOSE",
-                "Encerramento manual de emergência acionado pelo utilizador.", slip, now_ts
+                "Encerramento manual de emergência acionado pelo utilizador.", slip, now_ts,
             )
-            self._record_daily_equity(conn)
+            self._record_daily_equity(conn, bot_id=bid)
 
         self.notifier.dispatch(**tg_payload, persist_alert=True)
         if self.db is default_db:
-            cloud_backup_service.schedule_sync(f"bot_manual_close_{closed_rec['ticker']}")
+            cloud_backup_service.schedule_sync(f"bot_manual_close_{bid}_{closed_rec['ticker']}")
         return closed_rec
 
     # ------------------------------------------------------------------
-    # Full Autonomous Scan Cycle (15-Min Cycle: Stocks US hours / Crypto 24/7)
+    # 1-Fetch -> 4-Brains Shared Arena Cycle (Critical for Render Free Tier!)
     # ------------------------------------------------------------------
-    def run_trading_cycle(
+    def _collect_shared_market_snapshot(
         self,
-        asset_type: Optional[str] = None,
-        respect_market_hours: bool = True,
-        force_when_paused: bool = False,
-        now_utc: Optional[datetime] = None,
+        asset_type: Optional[str],
+        respect_market_hours: bool,
+        now_dt: datetime,
+        ohlcv_period: str = "15mo",
     ) -> dict[str, Any]:
-        """
-        Runs one autonomous scanning + buying cycle for `stock`, `crypto`, or both.
-        First monitors existing open positions, then evaluates new breakout candidates.
-        """
-        cfg = self.get_config()
-        if not cfg["enabled"] and not force_when_paused:
-            return {"status": "paused", "opened": [], "rejected": 0}
-
-        now_dt = now_utc or datetime.now(timezone.utc)
-        if asset_type == "stock" and respect_market_hours and not is_us_stock_market_hours_lisbon(now_dt):
-            return {"status": "market_closed", "asset_type": "stock", "opened": [], "rejected": 0}
-
-        # 1. Monitor existing positions first
-        mon = self.monitor_open_positions(
-            asset_filter=asset_type,
-            force_refresh=False,
-            respect_market_hours=respect_market_hours,
-            now_utc=now_dt,
-        )
-
-        # 2. Fetch sector rotation + EUR/USD FX (traffic light disabled in Bot Trader)
+        """Performs ONE shared data fetch (Watchlist + ~7,000 US Discovery + Live OHLCV + Benchmarks) for all active bots."""
         macro = compute_macro_and_rotation(force_refresh=False)
+        macro_light = macro.get("macro_traffic_light") or {}
         fx_rate, _ = get_eurusd_rate(force_refresh=False)
 
-        now_ts = time.time()
-        with self.db.connect() as conn:
-            cols = ["last_cycle_at = ?", "updated_at = ?"]
-            vals: list[Any] = [now_ts, now_ts]
-            if asset_type == "stock":
-                cols.append("last_stock_cycle_at = ?")
-                vals.append(now_ts)
-            elif asset_type == "crypto":
-                cols.append("last_crypto_cycle_at = ?")
-                vals.append(now_ts)
-            else:
-                cols.extend(["last_stock_cycle_at = ?", "last_crypto_cycle_at = ?"])
-                vals.extend([now_ts, now_ts])
-            conn.execute(f"UPDATE bot_config SET {', '.join(cols)} WHERE id = 1", vals)
-
-        # 3. Get Watchlist SEPA/VCP scan + All-US (~7,000 stocks) Discovery scan when stocks are active
         scan_scope = asset_type if asset_type in ("stock", "crypto") else None
         scan = run_sepa_vcp_scan(asset_type=scan_scope, force_refresh=False)
         merged_by_ticker: dict[str, dict[str, Any]] = {}
@@ -1489,7 +1482,8 @@ class AutonomousBotTraderService:
             (not respect_market_hours) or is_us_stock_market_hours_lisbon(now_dt)
         )
         if stocks_active_now:
-            for preset_id, lim in (("sepa_leaders", 60), ("volume_breakouts", 35)):
+            # Cover Stage 2 leaders, live volume breakouts/gaps, and small/mid high-ADR momentum gems
+            for preset_id, lim in (("sepa_leaders", 60), ("volume_breakouts", 35), ("small_mid_growth", 30)):
                 try:
                     disc = run_us_discovery_scan(preset=preset_id, limit=lim, force_refresh=False)
                     for item in (disc.get("opportunities") or []):
@@ -1501,7 +1495,6 @@ class AutonomousBotTraderService:
                             merged_by_ticker[tk] = item
                             us_discovery_added += 1
                         else:
-                            # Keep higher score while preserving discovered sector metadata if missing
                             if float(item.get("score") or 0) > float(prev.get("score") or 0):
                                 if not item.get("sector") and prev.get("sector"):
                                     item = {**item, "sector": prev["sector"]}
@@ -1509,12 +1502,11 @@ class AutonomousBotTraderService:
                             elif not prev.get("sector") and item.get("sector"):
                                 merged_by_ticker[tk] = {**prev, "sector": item["sector"]}
                 except Exception as exc:
-                    logger.warning("[Bot] Falha na descoberta ~7.000 EUA (%s): %s", preset_id, exc)
+                    logger.warning("[Arena] Falha na descoberta ~7.000 EUA (%s): %s", preset_id, exc)
 
-        candidates = list(merged_by_ticker.values())
-
-        near_pivot_candidates: list[dict[str, Any]] = []
-        for cand in candidates:
+        # Select promising candidates across ALL 4 strategy lenses to live-refresh in 1 single batch!
+        promising: list[dict[str, Any]] = []
+        for cand in merged_by_ticker.values():
             c_type = cand.get("asset_type") or "stock"
             if asset_type and c_type != asset_type:
                 continue
@@ -1523,99 +1515,245 @@ class AutonomousBotTraderService:
 
             vcp = cand.get("vcp") or {}
             tt = cand.get("trend_template") or {}
-            if not tt.get("passed"):
-                continue
-            if float(cand.get("score") or 0) < float(cfg["min_vcp_score"]):
-                continue
-            if not (vcp.get("detected") or vcp.get("breakout_signal") or int(vcp.get("contraction_count") or 0) >= 2):
-                continue
-            pivot = float(vcp.get("pivot_price") or (cand.get("trade_plan") or {}).get("entry_pivot") or 0.0)
-            if pivot <= 0:
-                continue
-            cached_dist = float(vcp.get("distance_to_pivot_pct") if vcp.get("distance_to_pivot_pct") is not None else -99)
-            if -4.0 <= cached_dist <= 4.5:
-                near_pivot_candidates.append(cand)
+            quant = cand.get("quant") or {}
+            score = float(cand.get("score") or 0)
+            dist = float(vcp.get("distance_to_pivot_pct") if vcp.get("distance_to_pivot_pct") is not None else -99)
 
-        # Cap batch live refresh to top 35 highest-scoring near-pivot setups (rate-limit friendly)
-        near_pivot_candidates.sort(key=lambda x: float(x.get("score") or 0), reverse=True)
-        near_pivot_candidates = near_pivot_candidates[:35]
+            is_minervini_watch = bool(tt.get("passed") and score >= 55 and -4.0 <= dist <= 4.5)
+            is_qulla_watch = bool(
+                (quant.get("episodic_pivot") or {}).get("detected")
+                or (quant.get("high_tight_flag") or {}).get("detected")
+                or (float(quant.get("adr_pct_20d") or 0) >= 4.0 and score >= 55)
+            )
+            is_inst_watch = bool(
+                (quant.get("pocket_pivot") or {}).get("detected")
+                or (quant.get("three_weeks_tight") or {}).get("detected")
+                or (score >= 60 and tt.get("passed_count", 0) >= 6)
+            )
+            is_weinstein_watch = bool(
+                (quant.get("ttm_squeeze") or {}).get("squeeze_fire_long")
+                or (quant.get("ttm_squeeze") or {}).get("squeeze_on")
+                or (int((quant.get("weinstein") or {}).get("stage") or 0) == 2 and float(quant.get("mansfield_rs") or -1) > 0)
+            )
+
+            if is_minervini_watch or is_qulla_watch or is_inst_watch or is_weinstein_watch:
+                promising.append(cand)
+
+        # Cap batch live refresh to Top 45 highest-scoring unique tickers (lightweight for Render Free!)
+        promising.sort(key=lambda x: float(x.get("score") or 0), reverse=True)
+        promising = promising[:45]
 
         fresh_ohlcv_map: dict[str, pd.DataFrame] = {}
-        eligible_candidates: list[dict[str, Any]] = []
+        updated_candidates: list[dict[str, Any]] = []
 
-        if near_pivot_candidates:
-            batch_tickers = [str(c["ticker"]).upper() for c in near_pivot_candidates]
-            live_dfs, _, _ = get_batch_ohlcv(batch_tickers, period="3mo", force_refresh=True)
-
-            for cand in near_pivot_candidates:
+        if promising:
+            batch_tickers = [str(c["ticker"]).upper() for c in promising]
+            live_dfs, _, _ = get_batch_ohlcv(batch_tickers, period=ohlcv_period, force_refresh=True)
+            for cand in promising:
                 tk = str(cand["ticker"]).upper()
                 vcp = dict(cand.get("vcp") or {})
                 pivot = float(vcp.get("pivot_price") or (cand.get("trade_plan") or {}).get("entry_pivot") or 0.0)
                 df_live = live_dfs.get(tk)
-
                 if df_live is not None and not df_live.empty:
                     fresh_ohlcv_map[tk] = df_live
                     live_price = float(df_live["close"].iloc[-1])
-                    live_dist = round(((live_price - pivot) / pivot) * 100.0, 2)
-                    updated_cand = {
-                        **cand,
-                        "price": live_price,
-                        "vcp": {**vcp, "distance_to_pivot_pct": live_dist},
-                    }
+                    live_dist = round(((live_price - pivot) / pivot) * 100.0, 2) if pivot > 0 else vcp.get("distance_to_pivot_pct")
+                    updated_candidates.append(
+                        {**cand, "price": live_price, "vcp": {**vcp, "distance_to_pivot_pct": live_dist}}
+                    )
                 else:
-                    live_dist = float(vcp.get("distance_to_pivot_pct") if vcp.get("distance_to_pivot_pct") is not None else -99)
-                    updated_cand = cand
+                    updated_candidates.append(cand)
 
-                if live_dist >= 0.0:
-                    eligible_candidates.append(updated_cand)
+        # Benchmarks fetched ONCE (cached) for Mansfield RS
+        benchmark_map: dict[str, pd.DataFrame] = {}
+        if any((c.get("asset_type") or "stock") == "stock" for c in updated_candidates):
+            spy_df, _, _ = get_ohlcv("SPY", period="15mo", force_refresh=False)
+            if spy_df is not None and not spy_df.empty:
+                benchmark_map["SPY"] = spy_df
+        if any((c.get("asset_type") or "stock") == "crypto" for c in updated_candidates):
+            btc_df, _, _ = get_ohlcv("BTC-USD", period="15mo", force_refresh=False)
+            if btc_df is not None and not btc_df.empty:
+                benchmark_map["BTC-USD"] = btc_df
 
-        # 4. Run 2-Phase Priority Ranking & Diversification Engine (zero alphabetical bias!)
-        rank_res = self.rank_and_execute_candidates(
-            candidates=eligible_candidates,
-            macro_light={},
-            fx_rate_eurusd=fx_rate,
-            macro_overview=macro,
-            ohlcv_map=fresh_ohlcv_map,
+        return {
+            "macro": macro,
+            "macro_light": macro_light,
+            "fx_rate": fx_rate,
+            "candidates": updated_candidates,
+            "ohlcv_map": fresh_ohlcv_map,
+            "benchmark_map": benchmark_map,
+            "us_discovery_added": us_discovery_added,
+            "live_checked": len(promising),
+        }
+
+    def run_arena_cycle(
+        self,
+        asset_type: Optional[str] = None,
+        respect_market_hours: bool = True,
+        force_when_paused: bool = False,
+        now_utc: Optional[datetime] = None,
+        target_bot_ids: Optional[list[str]] = None,
+    ) -> dict[str, Any]:
+        """
+        Executes 1 SINGLE market data fetch and feeds the same in-memory dataset sequentially
+        to all active bots (or `target_bot_ids` when triggered manually).
+        """
+        now_dt = now_utc or datetime.now(timezone.utc)
+        if asset_type == "stock" and respect_market_hours and not is_us_stock_market_hours_lisbon(now_dt):
+            return {"status": "market_closed", "asset_type": "stock", "bots": {}, "opened": [], "rejected": 0}
+
+        candidate_bot_ids = [validate_bot_id(b) for b in target_bot_ids] if target_bot_ids else list(BOT_IDS)
+        active_bots: list[str] = []
+        for bid in candidate_bot_ids:
+            cfg = self.get_config(bid)
+            if cfg["enabled"] or force_when_paused:
+                active_bots.append(bid)
+
+        if not active_bots:
+            return {"status": "paused", "bots": {}, "opened": [], "rejected": 0}
+
+        # 1. Monitor open positions ONCE across target bots
+        mon = self.monitor_open_positions(
+            asset_filter=asset_type,
+            force_refresh=False,
+            respect_market_hours=respect_market_hours,
+            now_utc=now_dt,
+            bot_id=active_bots[0] if len(active_bots) == 1 else None,
         )
+
+        # 2. ONE shared market data fetch for ALL active bots!
+        ohlcv_period = "3mo" if active_bots == ["minervini"] else "15mo"
+        shared = self._collect_shared_market_snapshot(
+            asset_type=asset_type,
+            respect_market_hours=respect_market_hours,
+            now_dt=now_dt,
+            ohlcv_period=ohlcv_period,
+        )
+
+        now_ts = time.time()
+        with self.db.connect() as conn:
+            for bid in active_bots:
+                cols = ["last_cycle_at = ?", "updated_at = ?"]
+                vals: list[Any] = [now_ts, now_ts]
+                if asset_type == "stock":
+                    cols.append("last_stock_cycle_at = ?")
+                    vals.append(now_ts)
+                elif asset_type == "crypto":
+                    cols.append("last_crypto_cycle_at = ?")
+                    vals.append(now_ts)
+                else:
+                    cols.extend(["last_stock_cycle_at = ?", "last_crypto_cycle_at = ?"])
+                    vals.extend([now_ts, now_ts])
+                vals.append(bid)
+                conn.execute(f"UPDATE bot_config SET {', '.join(cols)} WHERE bot_id = ?", vals)
+
+        # Shared lazy caches reused across all 4 strategy brains in memory!
+        shared_fund_cache: dict[str, Any] = {}
+        shared_news_cache: dict[str, Any] = {}
+        shared_inst_cache: dict[str, Any] = {}
+        shared_vol_cache: dict[str, float] = {}
+
+        per_bot_results: dict[str, Any] = {}
+        all_opened: list[dict[str, Any]] = []
+        total_rejected = 0
+
+        for bid in active_bots:
+            res = self.rank_and_execute_candidates(
+                candidates=shared["candidates"],
+                macro_light=shared["macro_light"],
+                fx_rate_eurusd=shared["fx_rate"],
+                macro_overview=shared["macro"],
+                ohlcv_map=shared["ohlcv_map"],
+                fundamentals_map=shared_fund_cache,
+                news_map=shared_news_cache,
+                projected_vol_map=shared_vol_cache,
+                bot_id=bid,
+                benchmark_map=shared["benchmark_map"],
+                institutional_map=shared_inst_cache,
+                now_utc=now_dt,
+            )
+            per_bot_results[bid] = res
+            all_opened.extend(res["opened"])
+            total_rejected += res["rejected"]
 
         return {
             "status": "ok",
+            "active_bots": active_bots,
             "monitor": mon,
-            "us_discovery_added": us_discovery_added,
-            "live_checked": len(near_pivot_candidates),
-            "opened": rank_res["opened"],
-            "rejected": rank_res["rejected"],
-            "qualified_count": rank_res["qualified_count"],
-            "ranking": rank_res["ranking"],
+            "us_discovery_added": shared["us_discovery_added"],
+            "live_checked": shared["live_checked"],
+            "opened": all_opened,
+            "rejected": total_rejected,
+            "bots": per_bot_results,
+        }
+
+    def run_trading_cycle(
+        self,
+        asset_type: Optional[str] = None,
+        respect_market_hours: bool = True,
+        force_when_paused: bool = False,
+        now_utc: Optional[datetime] = None,
+        bot_id: Optional[str] = "minervini",
+    ) -> dict[str, Any]:
+        """Single-bot or all-active-bots entry point (when bot_id is None, runs Arena 1-fetch -> all active bots)."""
+        if bot_id is None:
+            return self.run_arena_cycle(
+                asset_type=asset_type,
+                respect_market_hours=respect_market_hours,
+                force_when_paused=force_when_paused,
+                now_utc=now_utc,
+            )
+        bid = validate_bot_id(bot_id)
+        arena_res = self.run_arena_cycle(
+            asset_type=asset_type,
+            respect_market_hours=respect_market_hours,
+            force_when_paused=force_when_paused,
+            now_utc=now_utc,
+            target_bot_ids=[bid],
+        )
+        if arena_res["status"] in ("paused", "market_closed"):
+            return arena_res
+        bot_res = (arena_res.get("bots") or {}).get(bid) or {}
+        return {
+            "status": "ok",
+            "bot_id": bid,
+            "monitor": arena_res.get("monitor"),
+            "us_discovery_added": arena_res.get("us_discovery_added", 0),
+            "live_checked": arena_res.get("live_checked", 0),
+            "opened": bot_res.get("opened") or [],
+            "rejected": bot_res.get("rejected") or 0,
+            "qualified_count": bot_res.get("qualified_count") or 0,
+            "ranking": bot_res.get("ranking") or [],
         }
 
     # ------------------------------------------------------------------
-    # Dashboard API Aggregation (Performance, Equity Curve, Open Positions, Journal, Logs)
+    # Dashboard APIs (Individual Bot & Comparative 4-Bot Arena)
     # ------------------------------------------------------------------
-    def get_dashboard(self) -> dict[str, Any]:
-        cfg = self.get_config()
+    def get_dashboard(self, bot_id: str = "minervini") -> dict[str, Any]:
+        bid = validate_bot_id(bot_id)
+        meta = BOT_META[bid]
+        cfg = self.get_config(bid)
         with self.db.connect() as conn:
-            equity_eur, cash_eur, invested_eur, open_cnt = self._compute_equity_snapshot(conn)
-            self._record_daily_equity(conn)
+            equity_eur, cash_eur, invested_eur, open_cnt = self._compute_equity_snapshot(conn, bot_id=bid)
+            self._record_daily_equity(conn, bot_id=bid)
 
             open_rows = [
                 dict(r)
-                for r in conn.execute("SELECT * FROM bot_positions ORDER BY opened_at DESC").fetchall()
+                for r in conn.execute("SELECT * FROM bot_positions WHERE bot_id = ? ORDER BY opened_at DESC", (bid,)).fetchall()
             ]
             history_rows = [
                 dict(r)
-                for r in conn.execute("SELECT * FROM bot_trades_history ORDER BY closed_at DESC LIMIT 100").fetchall()
+                for r in conn.execute("SELECT * FROM bot_trades_history WHERE bot_id = ? ORDER BY closed_at DESC LIMIT 100", (bid,)).fetchall()
             ]
             equity_rows = [
                 dict(r)
-                for r in conn.execute("SELECT * FROM bot_equity_history ORDER BY date ASC").fetchall()
+                for r in conn.execute("SELECT * FROM bot_equity_history WHERE bot_id = ? ORDER BY date ASC", (bid,)).fetchall()
             ]
             decision_rows = [
                 dict(r)
-                for r in conn.execute("SELECT * FROM bot_decision_log ORDER BY created_at DESC LIMIT 120").fetchall()
+                for r in conn.execute("SELECT * FROM bot_decision_log WHERE bot_id = ? ORDER BY created_at DESC LIMIT 120", (bid,)).fetchall()
             ]
 
-        # Parse JSON snapshots cleanly for frontend inspection
         for p in open_rows:
             try:
                 p["entry_snapshot"] = json.loads(p.get("entry_snapshot_json") or "{}")
@@ -1648,7 +1786,6 @@ class AutonomousBotTraderService:
             else (round(gross_profit, 2) if gross_profit > 0 else 0.0)
         )
 
-        # Max Drawdown from equity curve + initial baseline
         eq_points = [{"label": "Início", "equity": init_cap, "pnl": 0.0}]
         peak = init_cap
         max_dd_pct = 0.0
@@ -1658,21 +1795,21 @@ class AutonomousBotTraderService:
                 peak = eq_val
             dd = ((peak - eq_val) / peak * 100.0) if peak > 0 else 0.0
             max_dd_pct = max(max_dd_pct, dd)
-            eq_points.append(
-                {
-                    "label": row["date"],
-                    "equity": eq_val,
-                    "pnl": float(row["cumulative_pnl_eur"]),
-                }
-            )
+            eq_points.append({"label": row["date"], "equity": eq_val, "pnl": float(row["cumulative_pnl_eur"])})
 
         decision_rows = [d for d in decision_rows if d.get("ticker") != "MACRO"]
         rejected_logs = [d for d in decision_rows if d["decision"] == "REJECTED"]
 
         return {
+            "bot_id": bid,
+            "meta": {
+                **meta,
+                "allowed_trailing_modes": list(meta["allowed_trailing_modes"]),
+            },
             "config": {
                 **cfg,
                 "enabled": bool(cfg["enabled"]),
+                "partial_exit_pct": float(cfg.get("partial_exit_pct") or 50.0),
                 "max_positions_per_sector": int(cfg.get("max_positions_per_sector") or 2),
                 "max_crypto_positions": int(cfg.get("max_crypto_positions") or 3),
                 "us_market_open_now": is_us_stock_market_hours_lisbon(),
@@ -1698,6 +1835,132 @@ class AutonomousBotTraderService:
             "trades_history": history_rows,
             "decision_log": decision_rows,
             "rejected_opportunities": rejected_logs,
+            "telegram_status": self.notifier.get_channel_status(),
+            "cloud_backup": cloud_backup_service.get_status(),
+        }
+
+    def get_arena_dashboard(self) -> dict[str, Any]:
+        """Aggregates Leaderboard, 4 overlaid Equity Curves (from 500€ baseline), and chronological Arena Feed."""
+        dashboards = {bid: self.get_dashboard(bid) for bid in BOT_IDS}
+
+        leaderboard: list[dict[str, Any]] = []
+        all_dates_set: set[str] = set()
+        per_bot_date_eq: dict[str, dict[str, float]] = {}
+
+        for bid in BOT_IDS:
+            d = dashboards[bid]
+            m = d["metrics"]
+            c = d["config"]
+            meta = d["meta"]
+            leaderboard.append(
+                {
+                    "bot_id": bid,
+                    "label": meta["label"],
+                    "short_label": meta["short_label"],
+                    "color": meta["color"],
+                    "emoji": meta["emoji"],
+                    "enabled": bool(c["enabled"]),
+                    "equity_eur": m["equity_eur"],
+                    "cash_eur": m["cash_eur"],
+                    "invested_eur": m["invested_eur"],
+                    "total_pnl_eur": m["total_pnl_eur"],
+                    "total_pnl_pct": m["total_pnl_pct"],
+                    "win_rate_pct": m["win_rate_pct"],
+                    "profit_factor": m["profit_factor"],
+                    "max_drawdown_pct": m["max_drawdown_pct"],
+                    "open_positions_count": m["open_positions_count"],
+                    "max_positions": m["max_positions"],
+                    "closed_trades_count": m["closed_trades_count"],
+                    "wins": m["wins"],
+                    "losses": m["losses"],
+                    "last_cycle_at": c.get("last_cycle_at"),
+                }
+            )
+            dmap: dict[str, float] = {}
+            for pt in d["equity_curve"]:
+                if pt["label"] != "Início":
+                    all_dates_set.add(pt["label"])
+                    dmap[pt["label"]] = float(pt["equity"])
+            per_bot_date_eq[bid] = dmap
+
+        # Sort Leaderboard by Equity DESC, then Win Rate DESC
+        leaderboard.sort(key=lambda x: (-x["equity_eur"], -x["total_pnl_pct"], x["bot_id"]))
+        for idx, row in enumerate(leaderboard, start=1):
+            row["rank"] = idx
+
+        # Build aligned multi-curve overlay starting from 500.00€ ("Início")
+        sorted_dates = sorted(all_dates_set)
+        labels = ["Início"] + sorted_dates
+        series: dict[str, list[float]] = {}
+        for bid in BOT_IDS:
+            init_cap = float(dashboards[bid]["metrics"]["initial_capital_eur"])
+            vals = [init_cap]
+            last_val = init_cap
+            dmap = per_bot_date_eq[bid]
+            for dt in sorted_dates:
+                if dt in dmap:
+                    last_val = dmap[dt]
+                vals.append(round(last_val, 2))
+            series[bid] = vals
+
+        # Chronological Arena Feed (latest 15 non-rejection actions across all 4 bots)
+        with self.db.connect() as conn:
+            feed_rows = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT * FROM bot_decision_log
+                    WHERE decision IN ('EXECUTED_BUY', 'PARTIAL_2R', 'HOLD_8W_RULE', 'EXECUTED_SELL', 'SYSTEM')
+                    ORDER BY created_at DESC LIMIT 15
+                    """
+                ).fetchall()
+            ]
+        recent_feed: list[dict[str, Any]] = []
+        for fr in feed_rows:
+            bid = fr.get("bot_id") or "minervini"
+            meta = BOT_META.get(bid, BOT_META["minervini"])
+            recent_feed.append(
+                {
+                    **fr,
+                    "bot_label": meta["short_label"],
+                    "bot_color": meta["color"],
+                    "bot_emoji": meta["emoji"],
+                }
+            )
+
+        active_cnt = sum(1 for row in leaderboard if row["enabled"])
+        last_cycles = [row["last_cycle_at"] for row in leaderboard if row.get("last_cycle_at")]
+        last_monitors = [dashboards[b]["config"].get("last_monitor_at") for b in BOT_IDS if dashboards[b]["config"].get("last_monitor_at")]
+
+        return {
+            "summary": {
+                "active_bots_count": active_cnt,
+                "total_bots_count": len(BOT_IDS),
+                "total_equity_eur": round(sum(r["equity_eur"] for r in leaderboard), 2),
+                "total_initial_eur": round(sum(dashboards[b]["metrics"]["initial_capital_eur"] for b in BOT_IDS), 2),
+                "total_open_positions": sum(r["open_positions_count"] for r in leaderboard),
+                "us_market_open_now": is_us_stock_market_hours_lisbon(),
+                "last_cycle_at": max(last_cycles) if last_cycles else None,
+                "last_monitor_at": max(last_monitors) if last_monitors else None,
+            },
+            "leaderboard": leaderboard,
+            "overlay_equity_curves": {
+                "labels": labels,
+                "series": series,
+                "meta": {
+                    bid: {
+                        "label": BOT_META[bid]["short_label"],
+                        "color": BOT_META[bid]["color"],
+                        "emoji": BOT_META[bid]["emoji"],
+                    }
+                    for bid in BOT_IDS
+                },
+            },
+            "recent_feed": recent_feed,
+            "bots_meta": {
+                bid: {**BOT_META[bid], "allowed_trailing_modes": list(BOT_META[bid]["allowed_trailing_modes"])}
+                for bid in BOT_IDS
+            },
             "telegram_status": self.notifier.get_channel_status(),
             "cloud_backup": cloud_backup_service.get_status(),
         }
