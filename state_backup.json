@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-05T23:55:31.310312+00:00",
-  "content_hash": "648414da5229b948aa6a8bff080b4ea62410b2e6f68b8d9b2d8cfe4bf8e0ee1a",
+  "exported_at_utc": "2026-12-06T00:10:31.309539+00:00",
+  "content_hash": "7167885fc6084e5c829b268b37fa872e9bbbdd1fae4af01d97eab42e8bd64c08",
   "tables": {
     "bot_config": [
       {
@@ -19,11 +19,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796514062.4370606,
+        "last_cycle_at": 1796514963.4341257,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796514062.4370606,
-        "last_monitor_at": 1796514631.3075037,
-        "updated_at": 1796514062.4370606
+        "last_crypto_cycle_at": 1796514963.4341257,
+        "last_monitor_at": 1796515531.316502,
+        "updated_at": 1796514963.4341257
       },
       {
         "bot_id": "qullamaggie",
@@ -40,11 +40,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796514062.4370606,
+        "last_cycle_at": 1796514963.4341257,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796514062.4370606,
-        "last_monitor_at": 1796514631.3075037,
-        "updated_at": 1796514062.4370606
+        "last_crypto_cycle_at": 1796514963.4341257,
+        "last_monitor_at": 1796515531.316502,
+        "updated_at": 1796514963.4341257
       },
       {
         "bot_id": "institucional",
@@ -61,11 +61,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796514062.4370606,
+        "last_cycle_at": 1796514963.4341257,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796514062.4370606,
-        "last_monitor_at": 1796514631.3075037,
-        "updated_at": 1796514062.4370606
+        "last_crypto_cycle_at": 1796514963.4341257,
+        "last_monitor_at": 1796515531.316502,
+        "updated_at": 1796514963.4341257
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -82,11 +82,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796514062.4370606,
+        "last_cycle_at": 1796514963.4341257,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796514062.4370606,
-        "last_monitor_at": 1796514631.3075037,
-        "updated_at": 1796514062.4370606
+        "last_crypto_cycle_at": 1796514963.4341257,
+        "last_monitor_at": 1796515531.316502,
+        "updated_at": 1796514963.4341257
       }
     ],
     "bot_positions": [],
@@ -100,7 +100,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796514631.3120816
+        "updated_at": 1796514931.5505357
       },
       {
         "bot_id": "qullamaggie",
@@ -110,7 +110,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796514631.3122098
+        "updated_at": 1796514931.6323957
       },
       {
         "bot_id": "institucional",
@@ -120,7 +120,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796514631.312278
+        "updated_at": 1796514931.6324613
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -130,7 +130,47 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796514631.3123415
+        "updated_at": 1796514931.6325095
+      },
+      {
+        "bot_id": "minervini",
+        "date": "2026-12-06",
+        "equity_eur": 500.0,
+        "cash_eur": 500.0,
+        "invested_eur": 0.0,
+        "open_positions": 0,
+        "cumulative_pnl_eur": 0.0,
+        "updated_at": 1796515531.3249743
+      },
+      {
+        "bot_id": "qullamaggie",
+        "date": "2026-12-06",
+        "equity_eur": 500.0,
+        "cash_eur": 500.0,
+        "invested_eur": 0.0,
+        "open_positions": 0,
+        "cumulative_pnl_eur": 0.0,
+        "updated_at": 1796515531.3251061
+      },
+      {
+        "bot_id": "institucional",
+        "date": "2026-12-06",
+        "equity_eur": 500.0,
+        "cash_eur": 500.0,
+        "invested_eur": 0.0,
+        "open_positions": 0,
+        "cumulative_pnl_eur": 0.0,
+        "updated_at": 1796515531.3251712
+      },
+      {
+        "bot_id": "weinstein_squeeze",
+        "date": "2026-12-06",
+        "equity_eur": 500.0,
+        "cash_eur": 500.0,
+        "invested_eur": 0.0,
+        "open_positions": 0,
+        "cumulative_pnl_eur": 0.0,
+        "updated_at": 1796515531.3252318
       }
     ],
     "bot_decision_log": [
@@ -433,6 +473,21 @@
         "vcp_score": null,
         "details_json": "{}",
         "created_at": 1796514071.8573902
+      },
+      {
+        "id": 21,
+        "bot_id": "qullamaggie",
+        "ticker": "HBAR-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Stop LOD demasiado largo (22.20% > 1x ADR% [8.13%] ou limite máx. 7.5%).",
+        "macro_regime": "VERMELHO",
+        "price": 0.05344,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796514963.733131
       }
     ],
     "paper_positions": [
@@ -455,7 +510,7 @@
         "notes": "Setup SPOT (minervini)",
         "opened_at": 1796510973.7991881,
         "closed_at": null,
-        "updated_at": 1796514631.3016875,
+        "updated_at": 1796515231.3017907,
         "currency": "EUR",
         "fx_rate_eurusd": 1.0,
         "initial_quantity": 0.158599,
@@ -1017,7 +1072,7 @@
       {
         "key": "last_macro_regime",
         "value": "RISK_OFF",
-        "updated_at": 1796514060.6461327
+        "updated_at": 1796514961.2247536
       }
     ]
   }
