@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-06T20:25:31.334569+00:00",
-  "content_hash": "ba2fd1ade5c1e6804c532ac8883c872267957072fb627630180c51699f013470",
+  "exported_at_utc": "2026-12-06T20:40:31.312243+00:00",
+  "content_hash": "11a8c67012c58aa869da5546b06d7c507ef4501f27c107e58e16d4d04817b6ba",
   "tables": {
     "bot_config": [
       {
@@ -19,11 +19,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796587862.036484,
+        "last_cycle_at": 1796588763.433506,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796587862.036484,
-        "last_monitor_at": 1796588431.3079696,
-        "updated_at": 1796587862.036484
+        "last_crypto_cycle_at": 1796588763.433506,
+        "last_monitor_at": 1796589331.3089044,
+        "updated_at": 1796588763.433506
       },
       {
         "bot_id": "qullamaggie",
@@ -40,11 +40,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796587862.036484,
+        "last_cycle_at": 1796588763.433506,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796587862.036484,
-        "last_monitor_at": 1796588431.3079696,
-        "updated_at": 1796587862.036484
+        "last_crypto_cycle_at": 1796588763.433506,
+        "last_monitor_at": 1796589331.3089044,
+        "updated_at": 1796588763.433506
       },
       {
         "bot_id": "institucional",
@@ -61,11 +61,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796587862.036484,
+        "last_cycle_at": 1796588763.433506,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796587862.036484,
-        "last_monitor_at": 1796588431.3079696,
-        "updated_at": 1796587862.036484
+        "last_crypto_cycle_at": 1796588763.433506,
+        "last_monitor_at": 1796589331.3089044,
+        "updated_at": 1796588763.433506
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -82,11 +82,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796587862.036484,
+        "last_cycle_at": 1796588763.433506,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796587862.036484,
-        "last_monitor_at": 1796588431.3079696,
-        "updated_at": 1796587862.036484
+        "last_crypto_cycle_at": 1796588763.433506,
+        "last_monitor_at": 1796589331.3089044,
+        "updated_at": 1796588763.433506
       }
     ],
     "bot_positions": [],
@@ -140,7 +140,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796588431.335402
+        "updated_at": 1796589331.31589
       },
       {
         "bot_id": "qullamaggie",
@@ -150,7 +150,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796588431.3355405
+        "updated_at": 1796589331.3160405
       },
       {
         "bot_id": "institucional",
@@ -160,7 +160,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796588431.335614
+        "updated_at": 1796589331.316125
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -170,7 +170,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796588431.3357303
+        "updated_at": 1796589331.3162055
       }
     ],
     "bot_decision_log": [
@@ -1568,6 +1568,21 @@
         "vcp_score": null,
         "details_json": "{}",
         "created_at": 1796587877.4521563
+      },
+      {
+        "id": 94,
+        "bot_id": "qullamaggie",
+        "ticker": "APT-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Stop LOD demasiado largo (12.16% > 1x ADR% [9.42%] ou limite máx. 7.5%).",
+        "macro_regime": "VERMELHO",
+        "price": 0.3659,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796588808.039019
       }
     ],
     "paper_positions": [
@@ -1590,7 +1605,7 @@
         "notes": "Setup SPOT (minervini)",
         "opened_at": 1796510973.7991881,
         "closed_at": null,
-        "updated_at": 1796588431.3015816,
+        "updated_at": 1796589031.3017757,
         "currency": "EUR",
         "fx_rate_eurusd": 1.0,
         "initial_quantity": 0.158599,
@@ -2152,7 +2167,7 @@
       {
         "key": "last_macro_regime",
         "value": "RISK_OFF",
-        "updated_at": 1796587860.908157
+        "updated_at": 1796588761.3798666
       }
     ]
   }
