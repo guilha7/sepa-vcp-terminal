@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-06T02:40:31.310424+00:00",
-  "content_hash": "4932b23d78dd02de3ede14dac209da090f0c78237c1f2debbbab7d1b26a4bd2c",
+  "exported_at_utc": "2026-12-06T02:55:31.312592+00:00",
+  "content_hash": "50f757f85467ffced4277525baa0ed40bda53692427169843cf071d957d30231",
   "tables": {
     "bot_config": [
       {
@@ -19,11 +19,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796523962.6523132,
+        "last_cycle_at": 1796524860.736151,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796523962.6523132,
-        "last_monitor_at": 1796524531.3053946,
-        "updated_at": 1796523962.6523132
+        "last_crypto_cycle_at": 1796524860.736151,
+        "last_monitor_at": 1796525431.3083458,
+        "updated_at": 1796524860.736151
       },
       {
         "bot_id": "qullamaggie",
@@ -40,11 +40,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796523962.6523132,
+        "last_cycle_at": 1796524860.736151,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796523962.6523132,
-        "last_monitor_at": 1796524531.3053946,
-        "updated_at": 1796523962.6523132
+        "last_crypto_cycle_at": 1796524860.736151,
+        "last_monitor_at": 1796525431.3083458,
+        "updated_at": 1796524860.736151
       },
       {
         "bot_id": "institucional",
@@ -61,11 +61,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796523962.6523132,
+        "last_cycle_at": 1796524860.736151,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796523962.6523132,
-        "last_monitor_at": 1796524531.3053946,
-        "updated_at": 1796523962.6523132
+        "last_crypto_cycle_at": 1796524860.736151,
+        "last_monitor_at": 1796525431.3083458,
+        "updated_at": 1796524860.736151
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -82,11 +82,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796523962.6523132,
+        "last_cycle_at": 1796524860.736151,
         "last_stock_cycle_at": 1796510609.0324209,
-        "last_crypto_cycle_at": 1796523962.6523132,
-        "last_monitor_at": 1796524531.3053946,
-        "updated_at": 1796523962.6523132
+        "last_crypto_cycle_at": 1796524860.736151,
+        "last_monitor_at": 1796525431.3083458,
+        "updated_at": 1796524860.736151
       }
     ],
     "bot_positions": [],
@@ -140,7 +140,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796524531.309995
+        "updated_at": 1796525431.3135028
       },
       {
         "bot_id": "qullamaggie",
@@ -150,7 +150,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796524531.3100967
+        "updated_at": 1796525431.3135984
       },
       {
         "bot_id": "institucional",
@@ -160,7 +160,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796524531.3101392
+        "updated_at": 1796525431.313673
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -170,7 +170,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796524531.3101776
+        "updated_at": 1796525431.3137155
       }
     ],
     "bot_decision_log": [
@@ -578,6 +578,51 @@
         "vcp_score": null,
         "details_json": "{}",
         "created_at": 1796521309.9390454
+      },
+      {
+        "id": 28,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "TON-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Preço abaixo do Anchored VWAP (1.6000 <= 1.7639).",
+        "macro_regime": "VERMELHO",
+        "price": 1.6,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796524905.8441432
+      },
+      {
+        "id": 29,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "HBAR-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Weinstein Stage 4 (Stage 4 — Queda (Markdown)) — proibido comprar em distribuição/queda.",
+        "macro_regime": "VERMELHO",
+        "price": 0.0509,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796524905.937935
+      },
+      {
+        "id": 30,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "OP-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Weinstein Stage 4 (Stage 4 — Queda (Markdown)) — proibido comprar em distribuição/queda.",
+        "macro_regime": "VERMELHO",
+        "price": 0.0618,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796524905.9491787
       }
     ],
     "paper_positions": [
@@ -600,7 +645,7 @@
         "notes": "Setup SPOT (minervini)",
         "opened_at": 1796510973.7991881,
         "closed_at": null,
-        "updated_at": 1796524231.3018615,
+        "updated_at": 1796525431.3018107,
         "currency": "EUR",
         "fx_rate_eurusd": 1.0,
         "initial_quantity": 0.158599,
@@ -1162,7 +1207,7 @@
       {
         "key": "last_macro_regime",
         "value": "RISK_OFF",
-        "updated_at": 1796523961.942501
+        "updated_at": 1796524858.5890431
       }
     ]
   }
