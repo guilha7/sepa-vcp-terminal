@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-07T17:56:52.893971+00:00",
-  "content_hash": "04b2b5845584205c89cb11043a19f45ac346982fedff9d6c26035f37304fe615",
+  "exported_at_utc": "2026-12-07T18:11:52.796003+00:00",
+  "content_hash": "0c8aced6e4aec27afdd45649b61a3bdaf72d6a50b0207e966f54e71bddea4dcf",
   "tables": {
     "bot_config": [
       {
@@ -19,11 +19,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796665368.889292,
-        "last_stock_cycle_at": 1796665368.889292,
-        "last_crypto_cycle_at": 1796665360.193637,
-        "last_monitor_at": 1796665912.7049272,
-        "updated_at": 1796665912.7049272
+        "last_cycle_at": 1796666270.8924544,
+        "last_stock_cycle_at": 1796666270.8924544,
+        "last_crypto_cycle_at": 1796666257.193063,
+        "last_monitor_at": 1796666812.7032113,
+        "updated_at": 1796666812.7032113
       },
       {
         "bot_id": "qullamaggie",
@@ -40,11 +40,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796665368.889292,
-        "last_stock_cycle_at": 1796665368.889292,
-        "last_crypto_cycle_at": 1796665360.193637,
-        "last_monitor_at": 1796665912.7049272,
-        "updated_at": 1796665912.7049272
+        "last_cycle_at": 1796666270.8924544,
+        "last_stock_cycle_at": 1796666270.8924544,
+        "last_crypto_cycle_at": 1796666257.193063,
+        "last_monitor_at": 1796666812.7032113,
+        "updated_at": 1796666812.7032113
       },
       {
         "bot_id": "institucional",
@@ -61,11 +61,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796665368.889292,
-        "last_stock_cycle_at": 1796665368.889292,
-        "last_crypto_cycle_at": 1796665360.193637,
-        "last_monitor_at": 1796665912.7049272,
-        "updated_at": 1796665912.7049272
+        "last_cycle_at": 1796666270.8924544,
+        "last_stock_cycle_at": 1796666270.8924544,
+        "last_crypto_cycle_at": 1796666257.193063,
+        "last_monitor_at": 1796666812.7032113,
+        "updated_at": 1796666812.7032113
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -82,11 +82,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1796665368.889292,
-        "last_stock_cycle_at": 1796665368.889292,
-        "last_crypto_cycle_at": 1796665360.193637,
-        "last_monitor_at": 1796665912.7049272,
-        "updated_at": 1796665912.7049272
+        "last_cycle_at": 1796666270.8924544,
+        "last_stock_cycle_at": 1796666270.8924544,
+        "last_crypto_cycle_at": 1796666257.193063,
+        "last_monitor_at": 1796666812.7032113,
+        "updated_at": 1796666812.7032113
       }
     ],
     "bot_positions": [
@@ -110,19 +110,19 @@
         "initial_risk_pct": 2.66,
         "initial_risk_eur": 1.9,
         "target_2r_price": 1524.623551,
-        "current_price": 1424.670654,
+        "current_price": 1425.35498,
         "partial_2r_taken": 0,
         "partial_2r_price": null,
         "partial_2r_pnl_eur": 0.0,
         "partial_2r_proceeds_eur": 0.0,
         "partial_2r_at": null,
         "breakeven_price": 1431.815831,
-        "trailing_ma_value": 1402.393856,
+        "trailing_ma_value": 1402.518279,
         "hold_8w_rule_active": 0,
         "consecutive_ma_closes_below": 0,
         "last_trailing_check_date": "",
-        "unrealized_pnl_eur": -0.36,
-        "unrealized_pnl_pct": -0.5,
+        "unrealized_pnl_eur": -0.32,
+        "unrealized_pnl_pct": -0.45,
         "vcp_score": 91.6,
         "priority_score": 41.45,
         "sector": "Outro",
@@ -130,7 +130,7 @@
         "entry_reason": "Pocket Pivot institucional (Vol 1.15x maior dia vendedor de 10d, Rating B, Up/Down 1.20) junto a 1402.91. Stop em 1391.69 (-2.66%). Ranking 41.5/100.",
         "entry_snapshot_json": "{\"bot_id\": \"institucional\", \"setup_type\": \"PP\", \"ticker\": \"LLY\", \"asset_type\": \"stock\", \"sector\": \"Outro\", \"sector_rank\": null, \"score\": 91.6, \"priority_score\": 41.45, \"priority_breakdown\": {\"volume_rating_pts\": 18.0, \"code33_insiders_pts\": 3.0, \"trigger_pts\": 2.46, \"rs_sector_pts\": 9.19, \"stop_pts\": 8.8}, \"volume_rating\": \"B\", \"up_down_volume_ratio_50d\": 1.2, \"code_33\": false, \"beats_last_4\": 0, \"insider_signal\": \"NEUTRO\", \"institutional_held_pct\": null, \"max_down_vol_10d\": 4087600.0, \"pp_vol_ratio\": 1.15, \"pp_quant_detected\": false, \"wt3_spread_pct\": 2.46, \"projected_volume_ratio\": 1.69, \"rs_rating\": 91, \"pivot_price\": 1402.9137426379866, \"macro_regime\": \"VERMELHO\", \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.304, \"positive\": 6, \"neutral\": 1, \"negative\": 1, \"total\": 8}, \"top_headlines\": [\"Eli Lilly Just Beat Itself In Weight Loss. What's Next For Reta?\", \"Lilly Lines Up Zepbound's Successor With 25.7% Weight Loss\", \"Friday Selloff Scrambles Scoreboard While Weekly Index Levels Stay Mixed\"], \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
         "opened_at": 1796655397.6499543,
-        "updated_at": 1796665912.7049272
+        "updated_at": 1796666812.7032113
       },
       {
         "id": 2,
@@ -172,7 +172,7 @@
         "entry_reason": "High Tight Flag / Momentum (impulso +43%, ADR 4.2%) a romper 29.7800 com volume 4.29x. Stop LOD em 29.3923 (-3.57%). Ranking 63.6/100.",
         "entry_snapshot_json": "{\"bot_id\": \"qullamaggie\", \"setup_type\": \"HTF\", \"ticker\": \"MGNI\", \"asset_type\": \"stock\", \"sector\": \"Outro\", \"sector_rank\": null, \"score\": 87.0, \"priority_score\": 63.65, \"priority_breakdown\": {\"adr_pts\": 16.76, \"volume_pts\": 23.83, \"momentum_pts\": 17.72, \"stop_eff_pts\": 2.83, \"setup_sector_pts\": 2.5}, \"adr_pct\": 4.19, \"atr_extension_sma50\": 3.56, \"lod_stop\": 29.392301, \"stop_adr_ratio\": 0.85, \"gap_pct\": 2.36, \"day_chg_pct\": 5.46, \"impulse_3m_pct\": 42.6, \"projected_volume_ratio\": 4.29, \"rs_rating\": 85, \"pivot_price\": 29.780001, \"macro_regime\": \"VERMELHO\", \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.473, \"positive\": 6, \"neutral\": 2, \"negative\": 0, \"total\": 8}, \"top_headlines\": [\"Magnite (MGNI) Rides The CTV Story On An Undervalued View\", \"Magnite (MGNI) Rallied as Investors Respond to Improving Operational Trends\", \"Ad Stock Magnite Back In Buy Zone As Election Ads Pad Coffers\"], \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
         "opened_at": 1796656598.3535166,
-        "updated_at": 1796665912.7049272
+        "updated_at": 1796666812.7032113
       }
     ],
     "bot_trades_history": [],
@@ -265,7 +265,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796665913.9007652
+        "updated_at": 1796666813.594755
       },
       {
         "bot_id": "qullamaggie",
@@ -275,17 +275,17 @@
         "invested_eur": 70.09,
         "open_positions": 1,
         "cumulative_pnl_eur": -1.34,
-        "updated_at": 1796665913.9009767
+        "updated_at": 1796666813.5949128
       },
       {
         "bot_id": "institucional",
         "date": "2026-12-07",
-        "equity_eur": 499.75,
+        "equity_eur": 499.78,
         "cash_eur": 428.57,
-        "invested_eur": 71.18,
+        "invested_eur": 71.21,
         "open_positions": 1,
-        "cumulative_pnl_eur": -0.25,
-        "updated_at": 1796665913.9010675
+        "cumulative_pnl_eur": -0.22,
+        "updated_at": 1796666813.5950084
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -295,7 +295,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796665913.9011426
+        "updated_at": 1796666813.5950632
       }
     ],
     "bot_decision_log": [
@@ -6268,6 +6268,276 @@
         "vcp_score": null,
         "details_json": "{}",
         "created_at": 1796665396.9960904
+      },
+      {
+        "id": 399,
+        "bot_id": "minervini",
+        "ticker": "PUBM",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Preço demasiado esticado (+3.69% acima do pivô VCP; limite máximo +3%).",
+        "macro_regime": "VERMELHO",
+        "price": 22.49,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666271.0937839
+      },
+      {
+        "id": 400,
+        "bot_id": "qullamaggie",
+        "ticker": "SPOT",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "ADR% insuficiente (< 4%: 2.99%).",
+        "macro_regime": "VERMELHO",
+        "price": 642.35498,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666292.4503095
+      },
+      {
+        "id": 401,
+        "bot_id": "qullamaggie",
+        "ticker": "BMBL",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "ADR% insuficiente (< 4%: 0.35%).",
+        "macro_regime": "VERMELHO",
+        "price": 6.0,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666300.001404
+      },
+      {
+        "id": 402,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "TON-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Preço abaixo do Anchored VWAP (1.6000 <= 1.7639).",
+        "macro_regime": "VERMELHO",
+        "price": 1.6,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666314.598686
+      },
+      {
+        "id": 403,
+        "bot_id": "qullamaggie",
+        "ticker": "BRZE",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "ADR% insuficiente (< 4%: 0.56%).",
+        "macro_regime": "VERMELHO",
+        "price": 46.650002,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666315.4262996
+      },
+      {
+        "id": 404,
+        "bot_id": "qullamaggie",
+        "ticker": "LIND",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "ADR% insuficiente (< 4%: 3.58%).",
+        "macro_regime": "VERMELHO",
+        "price": 40.389999,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666350.788477
+      },
+      {
+        "id": 405,
+        "bot_id": "qullamaggie",
+        "ticker": "V",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "ADR% insuficiente (< 4%: 1.85%).",
+        "macro_regime": "VERMELHO",
+        "price": 433.920013,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666406.765495
+      },
+      {
+        "id": 406,
+        "bot_id": "qullamaggie",
+        "ticker": "SGRY",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "ADR% insuficiente (< 4%: 1.58%).",
+        "macro_regime": "VERMELHO",
+        "price": 26.195,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666509.7309887
+      },
+      {
+        "id": 407,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "AZTA",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+58.69 < há 5d +60.23).",
+        "macro_regime": "VERMELHO",
+        "price": 48.685001,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666560.2929733
+      },
+      {
+        "id": 408,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "KOD",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+153.31 < há 5d +162.10).",
+        "macro_regime": "VERMELHO",
+        "price": 116.800003,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666560.494201
+      },
+      {
+        "id": 409,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "RSKD",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+83.14 < há 5d +83.69).",
+        "macro_regime": "VERMELHO",
+        "price": 10.455,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666560.5113277
+      },
+      {
+        "id": 410,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "PRCH",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+73.07 < há 5d +73.66).",
+        "macro_regime": "VERMELHO",
+        "price": 21.540001,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666560.604544
+      },
+      {
+        "id": 411,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "LIND",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+67.86 < há 5d +69.15).",
+        "macro_regime": "VERMELHO",
+        "price": 40.389999,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666560.7968712
+      },
+      {
+        "id": 412,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "MTW",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+48.78 < há 5d +49.85).",
+        "macro_regime": "VERMELHO",
+        "price": 23.6,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666561.3940036
+      },
+      {
+        "id": 413,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "DOCU",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Preço demasiado esticado acima do AVWAP (+40.8% > +6%).",
+        "macro_regime": "VERMELHO",
+        "price": 90.614998,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666562.5966637
+      },
+      {
+        "id": 414,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "FOSL",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+79.81 < há 5d +85.09).",
+        "macro_regime": "VERMELHO",
+        "price": 9.02,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666563.2984147
+      },
+      {
+        "id": 415,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "MBX",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+31.50 < há 5d +34.25).",
+        "macro_regime": "VERMELHO",
+        "price": 58.439999,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666563.6944532
+      },
+      {
+        "id": 416,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "SLN",
+        "asset_type": "stock",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+106.87 < há 5d +108.88).",
+        "macro_regime": "VERMELHO",
+        "price": 19.950001,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796666564.0958729
       }
     ],
     "paper_positions": [
@@ -6282,15 +6552,15 @@
         "stop_loss_price": 608.073488,
         "target_2r": 675.413024,
         "target_3r": 697.859536,
-        "current_price": 643.169983,
+        "current_price": 641.880005,
         "exit_price": null,
-        "pnl_eur": 2.01,
-        "pnl_pct": 2.01,
+        "pnl_eur": 1.8,
+        "pnl_pct": 1.8,
         "status": "OPEN",
         "notes": "Setup SPOT (minervini)",
         "opened_at": 1796510973.7991881,
         "closed_at": null,
-        "updated_at": 1796665912.6983175,
+        "updated_at": 1796666512.6981797,
         "currency": "EUR",
         "fx_rate_eurusd": 1.0,
         "initial_quantity": 0.158599,
@@ -6852,7 +7122,7 @@
       {
         "key": "last_macro_regime",
         "value": "RISK_OFF",
-        "updated_at": 1796665353.6984122
+        "updated_at": 1796666252.5176773
       }
     ]
   }
