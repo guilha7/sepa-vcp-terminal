@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-07T14:56:44.035788+00:00",
-  "content_hash": "01a73f1caf725cf74f9ba921db0e6ace169a4cf4c442b38df9f07d14afc4ecca",
+  "exported_at_utc": "2026-12-07T15:10:31.334964+00:00",
+  "content_hash": "802ea5662313cacb12d7da90337ad0ab6b168c3c4d5b5cab2870c7bc76718660",
   "tables": {
     "bot_config": [
       {
@@ -22,8 +22,8 @@
         "last_cycle_at": 1796655387.4465759,
         "last_stock_cycle_at": 1796655387.4465759,
         "last_crypto_cycle_at": 1796655376.4336143,
-        "last_monitor_at": 1796655331.6346915,
-        "updated_at": 1796655387.4465759
+        "last_monitor_at": 1796655931.3112912,
+        "updated_at": 1796655931.3112912
       },
       {
         "bot_id": "qullamaggie",
@@ -43,8 +43,8 @@
         "last_cycle_at": 1796655387.4465759,
         "last_stock_cycle_at": 1796655387.4465759,
         "last_crypto_cycle_at": 1796655376.4336143,
-        "last_monitor_at": 1796655331.6346915,
-        "updated_at": 1796655387.4465759
+        "last_monitor_at": 1796655931.3112912,
+        "updated_at": 1796655931.3112912
       },
       {
         "bot_id": "institucional",
@@ -64,8 +64,8 @@
         "last_cycle_at": 1796655387.4465759,
         "last_stock_cycle_at": 1796655387.4465759,
         "last_crypto_cycle_at": 1796655376.4336143,
-        "last_monitor_at": 1796655331.6346915,
-        "updated_at": 1796655397.6499543
+        "last_monitor_at": 1796655931.3112912,
+        "updated_at": 1796655931.3112912
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -85,8 +85,8 @@
         "last_cycle_at": 1796655387.4465759,
         "last_stock_cycle_at": 1796655387.4465759,
         "last_crypto_cycle_at": 1796655376.4336143,
-        "last_monitor_at": 1796655331.6346915,
-        "updated_at": 1796655387.4465759
+        "last_monitor_at": 1796655931.3112912,
+        "updated_at": 1796655931.3112912
       }
     ],
     "bot_positions": [
@@ -117,12 +117,12 @@
         "partial_2r_proceeds_eur": 0.0,
         "partial_2r_at": null,
         "breakeven_price": 1431.815831,
-        "trailing_ma_value": null,
+        "trailing_ma_value": 1402.913743,
         "hold_8w_rule_active": 0,
         "consecutive_ma_closes_below": 0,
         "last_trailing_check_date": "",
-        "unrealized_pnl_eur": 0.0,
-        "unrealized_pnl_pct": 0.0,
+        "unrealized_pnl_eur": -0.21,
+        "unrealized_pnl_pct": -0.29,
         "vcp_score": 91.6,
         "priority_score": 41.45,
         "sector": "Outro",
@@ -130,7 +130,7 @@
         "entry_reason": "Pocket Pivot institucional (Vol 1.15x maior dia vendedor de 10d, Rating B, Up/Down 1.20) junto a 1402.91. Stop em 1391.69 (-2.66%). Ranking 41.5/100.",
         "entry_snapshot_json": "{\"bot_id\": \"institucional\", \"setup_type\": \"PP\", \"ticker\": \"LLY\", \"asset_type\": \"stock\", \"sector\": \"Outro\", \"sector_rank\": null, \"score\": 91.6, \"priority_score\": 41.45, \"priority_breakdown\": {\"volume_rating_pts\": 18.0, \"code33_insiders_pts\": 3.0, \"trigger_pts\": 2.46, \"rs_sector_pts\": 9.19, \"stop_pts\": 8.8}, \"volume_rating\": \"B\", \"up_down_volume_ratio_50d\": 1.2, \"code_33\": false, \"beats_last_4\": 0, \"insider_signal\": \"NEUTRO\", \"institutional_held_pct\": null, \"max_down_vol_10d\": 4087600.0, \"pp_vol_ratio\": 1.15, \"pp_quant_detected\": false, \"wt3_spread_pct\": 2.46, \"projected_volume_ratio\": 1.69, \"rs_rating\": 91, \"pivot_price\": 1402.9137426379866, \"macro_regime\": \"VERMELHO\", \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.304, \"positive\": 6, \"neutral\": 1, \"negative\": 1, \"total\": 8}, \"top_headlines\": [\"Eli Lilly Just Beat Itself In Weight Loss. What's Next For Reta?\", \"Lilly Lines Up Zepbound's Successor With 25.7% Weight Loss\", \"Friday Selloff Scrambles Scoreboard While Weekly Index Levels Stay Mixed\"], \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
         "opened_at": 1796655397.6499543,
-        "updated_at": 1796655397.6499543
+        "updated_at": 1796655931.3112912
       }
     ],
     "bot_trades_history": [],
@@ -223,7 +223,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796655331.8348188
+        "updated_at": 1796655931.644376
       },
       {
         "bot_id": "qullamaggie",
@@ -233,7 +233,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796655331.8349257
+        "updated_at": 1796655931.6444683
       },
       {
         "bot_id": "institucional",
@@ -243,7 +243,7 @@
         "invested_eur": 71.32,
         "open_positions": 1,
         "cumulative_pnl_eur": -0.11,
-        "updated_at": 1796655397.6504228
+        "updated_at": 1796655931.644524
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -253,7 +253,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796655331.835015
+        "updated_at": 1796655931.644565
       }
     ],
     "bot_decision_log": [
@@ -3165,15 +3165,15 @@
         "stop_loss_price": 608.073488,
         "target_2r": 675.413024,
         "target_3r": 697.859536,
-        "current_price": 643.419983,
+        "current_price": 648.429993,
         "exit_price": null,
-        "pnl_eur": 2.05,
-        "pnl_pct": 2.05,
+        "pnl_eur": 2.84,
+        "pnl_pct": 2.84,
         "status": "OPEN",
         "notes": "Setup SPOT (minervini)",
         "opened_at": 1796510973.7991881,
         "closed_at": null,
-        "updated_at": 1796655031.301564,
+        "updated_at": 1796655631.3015082,
         "currency": "EUR",
         "fx_rate_eurusd": 1.0,
         "initial_quantity": 0.158599,
