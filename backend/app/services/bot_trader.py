@@ -83,15 +83,17 @@ def _fmt_px(val: float) -> str:
 
 class AutonomousBotTraderService:
     """
-    4-Strategy Autonomous Paper Trading Arena (500€ isolated portfolio per strategy):
-    - `minervini`:         Minervini SEPA / VCP
-    - `qullamaggie`:       Qullamaggie Momentum (EP & HTF)
-    - `institucional`:     William O'Neil / CAN SLIM / Gil Morales (PP & 3WT + 8-Week Hold)
-    - `weinstein_squeeze`: Stan Weinstein Stage 2 & TTM Squeeze Fire
+    6-Strategy Autonomous Paper Trading Arena (4×500€ Padrão + 2×1.000€ Alto Risco):
+    - `minervini`:         Minervini SEPA / VCP (500€)
+    - `qullamaggie`:       Qullamaggie Momentum — EP & HTF (500€)
+    - `institucional`:     William O'Neil / CAN SLIM / Gil Morales — PP & 3WT + 8-Week Hold (500€)
+    - `weinstein_squeeze`: Stan Weinstein Stage 2 & TTM Squeeze Fire (500€)
+    - `connors_rsi2`:      Larry Connors RSI(2) Mean Reversion — Alto Risco (1.000€)
+    - `turtle_pyramid`:    Turtle Trading com Piramidação até 4 Unidades — Alto Risco (1.000€)
 
     Architecture designed for Render Free Tier:
-    - 1 shared market data fetch -> 4 strategy brains evaluated sequentially in memory
-    - 1 deduplicated 5-minute open-position price fetch across all 4 bots
+    - 1 shared market data fetch -> 6 strategy brains evaluated sequentially in memory
+    - 1 deduplicated 5-minute open-position price fetch across all 6 bots (with auto-pyramiding)
     - Macro Traffic Light gating/sizing disabled (recorded only in entry_snapshot_json for audit)
     - Realistic 0.15% slippage+fees on every buy & sell + Real Opening Gap stop execution
     """
@@ -114,15 +116,27 @@ class AutonomousBotTraderService:
             row = conn.execute("SELECT * FROM bot_config WHERE bot_id = ?", (bid,)).fetchone()
             if not row:
                 now = time.time()
+                init_cap = float(meta.get("initial_capital_eur") or 500.0)
+                max_pos = 6 if bid == "turtle_pyramid" else 7
+                max_cr = 4 if bid == "turtle_pyramid" else 3
+                max_pyr = 4 if bid == "turtle_pyramid" else 1
+                max_tot_u = 12 if bid == "turtle_pyramid" else 7
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO bot_config (
                         bot_id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
                         slippage_fee_pct, trailing_ma_mode, partial_exit_pct, cooldown_days,
-                        min_vcp_score, max_positions_per_sector, max_crypto_positions, updated_at
-                    ) VALUES (?, 0, 500.0, 500.0, 7, ?, 0.15, ?, 50.0, 5, ?, 2, 3, ?)
+                        min_vcp_score, max_positions_per_sector, max_crypto_positions,
+                        rsi2_threshold, connors_pure_no_stop, max_hold_days,
+                        risk_per_unit_pct, max_pyramid_units, max_total_units, turtle_system_mode,
+                        updated_at
+                    ) VALUES (?, 0, ?, ?, ?, ?, 0.15, ?, ?, 5, ?, 2, ?, 10.0, 0, 0, 2.0, ?, ?, 'S1', ?)
                     """,
-                    (bid, meta["default_max_stop_pct"], meta["default_trailing_mode"], meta["default_min_score"], now),
+                    (
+                        bid, init_cap, init_cap, max_pos, meta["default_max_stop_pct"],
+                        meta["default_trailing_mode"], meta["default_partial_pct"],
+                        meta["default_min_score"], max_cr, max_pyr, max_tot_u, now,
+                    ),
                 )
                 row = conn.execute("SELECT * FROM bot_config WHERE bot_id = ?", (bid,)).fetchone()
             return dict(row)
@@ -144,6 +158,13 @@ class AutonomousBotTraderService:
             "max_positions",
             "max_positions_per_sector",
             "max_crypto_positions",
+            "rsi2_threshold",
+            "connors_pure_no_stop",
+            "max_hold_days",
+            "risk_per_unit_pct",
+            "max_pyramid_units",
+            "max_total_units",
+            "turtle_system_mode",
         }
         clean: dict[str, Any] = {}
         for k, v in updates.items():
@@ -158,11 +179,12 @@ class AutonomousBotTraderService:
                     raise ValueError(f"Modo de trailing inválido para {meta['short_label']} (usa {', '.join(allowed_modes)}).")
                 clean[k] = mode
             elif k == "partial_exit_pct":
-                clean[k] = round(min(max(float(v), 25.0), 75.0), 1)
+                clean[k] = round(min(max(float(v), 25.0), 100.0), 1)
             elif k == "slippage_fee_pct":
                 clean[k] = round(min(max(float(v), 0.0), 2.0), 4)
             elif k == "max_stop_pct":
-                clean[k] = round(min(max(float(v), 2.0), float(meta["max_stop_ceiling"])), 2)
+                min_stop = 5.0 if bid == "connors_rsi2" else 2.0
+                clean[k] = round(min(max(float(v), min_stop), float(meta["max_stop_ceiling"])), 2)
             elif k == "cooldown_days":
                 clean[k] = max(0, min(int(v), 30))
             elif k == "min_vcp_score":
@@ -173,6 +195,25 @@ class AutonomousBotTraderService:
                 clean[k] = max(1, min(int(v), 7))
             elif k == "max_crypto_positions":
                 clean[k] = max(1, min(int(v), 7))
+            elif k == "rsi2_threshold":
+                clean[k] = round(min(max(float(v), 2.0), 15.0), 1)
+            elif k == "connors_pure_no_stop":
+                clean[k] = 1 if bool(v) else 0
+            elif k == "max_hold_days":
+                clean[k] = max(0, min(int(v), 60))
+            elif k == "risk_per_unit_pct":
+                clean[k] = round(min(max(float(v), 0.5), 5.0), 2)
+            elif k == "max_pyramid_units":
+                clean[k] = max(1, min(int(v), 4))
+            elif k == "max_total_units":
+                clean[k] = max(2, min(int(v), 24))
+            elif k == "turtle_system_mode":
+                tsm = str(v).strip().upper()
+                if tsm not in ("S1", "S2", "S1_S2"):
+                    raise ValueError("Modo Turtle inválido (usa S1, S2 ou S1_S2).")
+                clean[k] = tsm
+                if "trailing_ma_mode" not in updates and bid == "turtle_pyramid":
+                    clean["trailing_ma_mode"] = "DONCHIAN20" if tsm == "S2" else "DONCHIAN10"
 
         if clean:
             self.get_config(bid)  # ensure seeded
@@ -200,10 +241,11 @@ class AutonomousBotTraderService:
             self.update_config({"enabled": bool(enabled)}, bot_id=bid)
         return self.get_arena_dashboard()
 
-    def reset_portfolio(self, initial_capital_eur: float = 500.0, bot_id: str = "minervini") -> dict[str, Any]:
+    def reset_portfolio(self, initial_capital_eur: Optional[float] = None, bot_id: str = "minervini") -> dict[str, Any]:
         bid = validate_bot_id(bot_id)
         self.get_config(bid)
-        cap = round(max(float(initial_capital_eur), 50.0), 2)
+        default_cap = float(BOT_META[bid].get("initial_capital_eur") or 500.0)
+        cap = round(max(float(initial_capital_eur if initial_capital_eur is not None else default_cap), 50.0), 2)
         now = time.time()
         today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         with self.db.connect() as conn:
@@ -378,6 +420,31 @@ class AutonomousBotTraderService:
         base_slot = equity_eur / max(max_positions, 1)
         return round(min(base_slot, cash_eur), 2)
 
+    def _allocation_for_turtle_unit(
+        self,
+        equity_eur: float,
+        cash_eur: float,
+        entry_price: float,
+        entry_atr: float,
+        risk_per_unit_pct: float = 2.0,
+    ) -> float:
+        """
+        Authentic Turtle volatility unit sizing:
+            Unit EUR = (Equity * (risk_per_unit_pct / 100)) / ((2 * N) / entry_price)
+        Capped at 15% of Equity per individual unit (~150€ on 1.000€) and available cash;
+        minimum 10.00€ (returns 0.0 if below minimum).
+        """
+        if equity_eur <= 0 or cash_eur < 10.0 or entry_price <= 0 or entry_atr <= 0:
+            return 0.0
+        stop_dist_frac = (2.0 * entry_atr) / entry_price
+        if stop_dist_frac <= 1e-6:
+            return 0.0
+        risk_eur = equity_eur * (max(0.5, min(float(risk_per_unit_pct), 5.0)) / 100.0)
+        raw_unit_eur = risk_eur / stop_dist_frac
+        cap_unit_eur = equity_eur * 0.15
+        unit_eur = round(min(raw_unit_eur, cap_unit_eur, cash_eur), 2)
+        return unit_eur if unit_eur >= 10.0 else 0.0
+
     def _execute_qualified_candidate(
         self,
         q: dict[str, Any],
@@ -385,7 +452,7 @@ class AutonomousBotTraderService:
         cfg: dict[str, Any],
         ranked_mode: bool = False,
     ) -> dict[str, Any]:
-        """Atomically checks diversification limits for `bot_id`, opens trade with slippage, and notifies Telegram."""
+        """Atomically checks diversification/unit limits for `bot_id`, opens trade with slippage, and notifies Telegram."""
         bid = q["bot_id"]
         meta = BOT_META[bid]
         ticker = q["ticker"]
@@ -404,12 +471,17 @@ class AutonomousBotTraderService:
         priority_score = float(q["priority_score"])
         priority_breakdown = q["priority_breakdown"]
         entry_reason = q["entry_reason"]
-        snapshot = q["snapshot"]
+        snapshot = dict(q["snapshot"] or {})
 
         slip = float(cfg["slippage_fee_pct"]) / 100.0
         max_pos = int(cfg["max_positions"])
         max_per_sector = int(cfg.get("max_positions_per_sector") or 2)
-        max_crypto = int(cfg.get("max_crypto_positions") or 3)
+        max_crypto = int(cfg.get("max_crypto_positions") or (4 if bid == "turtle_pyramid" else 3))
+
+        entry_atr = float(q.get("entry_atr") or 0.0)
+        max_pyr_units = max(1, min(4, int(q.get("max_pyramid_units") or cfg.get("max_pyramid_units") or (4 if bid == "turtle_pyramid" else 1))))
+        donchian_sys = int(q.get("donchian_system") or 1)
+        max_total_units = int(cfg.get("max_total_units") or (12 if bid == "turtle_pyramid" else max_pos))
 
         currency = "EUR" if ticker.endswith(EU_SUFFIXES) else "USD"
         fx = 1.0 if currency == "EUR" else max(float(fx_rate_eurusd or 1.08), 0.1)
@@ -419,9 +491,15 @@ class AutonomousBotTraderService:
                 return {"status": "skipped", "ticker": ticker, "reason": "Já existe posição aberta."}
 
             equity_eur, cash_eur, _, open_cnt = self._compute_equity_snapshot(conn, bot_id=bid)
-            open_rows = conn.execute("SELECT asset_type, sector FROM bot_positions WHERE bot_id = ?", (bid,)).fetchall()
+            open_rows = conn.execute(
+                "SELECT asset_type, sector, COALESCE(pyramid_units, 1) AS pyramid_units FROM bot_positions WHERE bot_id = ?",
+                (bid,),
+            ).fetchall()
             open_crypto = sum(1 for r in open_rows if r["asset_type"] == "crypto")
             open_same_sector = sum(1 for r in open_rows if (r["sector"] or "Outro") == sector)
+            total_open_units = sum(int(r["pyramid_units"] or 1) for r in open_rows)
+            open_crypto_units = sum(int(r["pyramid_units"] or 1) for r in open_rows if r["asset_type"] == "crypto")
+            open_sector_units = sum(int(r["pyramid_units"] or 1) for r in open_rows if (r["sector"] or "Outro") == sector)
 
             def _reject_limit(detail_suffix: str) -> dict[str, Any]:
                 if ranked_mode:
@@ -460,25 +538,69 @@ class AutonomousBotTraderService:
             if sector != "Outro" and open_same_sector >= max_per_sector:
                 return _reject_limit(f"Limite máximo de {max_per_sector} posições no setor {sector} atingido.")
 
-            alloc_eur = self._allocation_for_position(equity_eur, cash_eur, max_pos)
-            if alloc_eur < 5.0:
-                reason = f"Saldo disponível insuficiente ({cash_eur:.2f}€) para abrir posição."
-                self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, real_risk_pct, score, bot_id=bid)
-                return {"status": "rejected", "ticker": ticker, "reason": reason}
+            if bid == "turtle_pyramid":
+                max_sector_units = max_per_sector * 3  # 2 ativos / 6 unidades por setor
+                max_crypto_units = max_crypto * 2      # 4 ativos / 8 unidades em cripto
+                if total_open_units >= max_total_units:
+                    return _reject_limit(f"Limite global de {max_total_units} unidades Turtle atingido ({total_open_units}/{max_total_units}).")
+                if asset_type == "crypto" and open_crypto_units >= max_crypto_units:
+                    return _reject_limit(f"Limite de {max_crypto_units} unidades em Cripto atingido ({open_crypto_units}/{max_crypto_units}).")
+                if sector != "Outro" and open_sector_units >= max_sector_units:
+                    return _reject_limit(f"Limite de {max_sector_units} unidades no setor {sector} atingido ({open_sector_units}/{max_sector_units}).")
+
+                risk_unit_pct = float(cfg.get("risk_per_unit_pct") or 2.0)
+                alloc_eur = self._allocation_for_turtle_unit(equity_eur, cash_eur, effective_entry, entry_atr, risk_unit_pct)
+                if alloc_eur < 10.0:
+                    reason = f"Saldo disponível insuficiente ({cash_eur:.2f}€) para 1 Unidade Turtle (mín. 10,00€)."
+                    self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, real_risk_pct, score, bot_id=bid)
+                    return {"status": "rejected", "ticker": ticker, "reason": reason}
+            else:
+                alloc_eur = self._allocation_for_position(equity_eur, cash_eur, max_pos)
+                if alloc_eur < 5.0:
+                    reason = f"Saldo disponível insuficiente ({cash_eur:.2f}€) para abrir posição."
+                    self._insert_log(conn, ticker, asset_type, "REJECTED", reason, macro_regime, raw_price, pivot, real_risk_pct, score, bot_id=bid)
+                    return {"status": "rejected", "ticker": ticker, "reason": reason}
 
             quantity = round((alloc_eur * fx) / effective_entry, 6)
             entry_fee_eur = round(alloc_eur - ((quantity * raw_price) / fx), 4)
             entry_fee_eur = max(entry_fee_eur, round(alloc_eur * slip, 4))
-            risk_per_unit = effective_entry - real_stop_price
-            if bid == "institucional":
+
+            if bid == "connors_rsi2" and real_stop_price <= 0:
+                risk_per_unit = max(effective_entry * 0.12, 1e-6)
+            else:
+                risk_per_unit = max(effective_entry - real_stop_price, 1e-6)
+
+            if q.get("target_override") is not None:
+                target_price = round(float(q["target_override"]), 6)
+            elif bid == "institucional":
                 # Classic O'Neil partial target = min(+20%, 2.5R)
                 target_price = round(min(effective_entry * 1.20, effective_entry + target_r_mult * risk_per_unit), 6)
             else:
                 target_price = round(effective_entry + target_r_mult * risk_per_unit, 6)
+
             breakeven_px = round(effective_entry * (1.0 + slip), 6)
             initial_risk_eur = round((quantity * risk_per_unit) / fx, 2)
 
             now = time.time()
+            now_iso = datetime.fromtimestamp(now, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+            trailing_ma_init = None
+            if bid == "connors_rsi2":
+                trailing_ma_init = snapshot.get("sma5")
+            elif bid == "turtle_pyramid":
+                trailing_ma_init = snapshot.get("exit_channel_level")
+                snapshot["pyramid_history"] = [
+                    {
+                        "unit": 1,
+                        "price": effective_entry,
+                        "raw_price": raw_price,
+                        "allocated_eur": alloc_eur,
+                        "quantity": quantity,
+                        "avg_entry_after": effective_entry,
+                        "stop_after": real_stop_price,
+                        "at": now_iso,
+                    }
+                ]
+
             cur = conn.execute(
                 """
                 INSERT INTO bot_positions (
@@ -487,11 +609,12 @@ class AutonomousBotTraderService:
                     quantity, initial_quantity, allocated_eur,
                     initial_stop_price, current_stop_price, initial_risk_pct, initial_risk_eur,
                     target_2r_price, current_price, partial_2r_taken,
-                    breakeven_price, hold_8w_rule_active, consecutive_ma_closes_below, last_trailing_check_date,
+                    breakeven_price, trailing_ma_value, hold_8w_rule_active, consecutive_ma_closes_below, last_trailing_check_date,
+                    pyramid_units, max_pyramid_units, entry_atr, last_add_price, donchian_system,
                     unrealized_pnl_eur, unrealized_pnl_pct,
                     vcp_score, priority_score, sector, macro_regime, entry_reason, entry_snapshot_json,
                     opened_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, 0, '', 0.0, 0.0, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, 0, 0, '', 1, ?, ?, ?, ?, 0.0, 0.0, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     bid, ticker, asset_type, setup_type, currency, fx,
@@ -499,7 +622,8 @@ class AutonomousBotTraderService:
                     quantity, quantity, alloc_eur,
                     real_stop_price, real_stop_price, real_risk_pct, initial_risk_eur,
                     target_price, raw_price,
-                    breakeven_px,
+                    breakeven_px, trailing_ma_init,
+                    max_pyr_units, entry_atr, effective_entry, donchian_sys,
                     score, priority_score, sector, macro_regime, entry_reason, json.dumps(snapshot, default=str),
                     now, now,
                 ),
@@ -528,25 +652,61 @@ class AutonomousBotTraderService:
                     "sector": sector,
                     "priority_score": priority_score,
                     "priority_breakdown": priority_breakdown,
+                    "pyramid_units": 1,
+                    "max_pyramid_units": max_pyr_units,
+                    "entry_atr": entry_atr,
                 },
             )
             self._record_daily_equity(conn, bot_id=bid)
             pos_dict = dict(conn.execute("SELECT * FROM bot_positions WHERE id = ?", (pos_id,)).fetchone())
 
         mkt_label = "Cripto" if asset_type == "crypto" else "Ação"
-        target_lbl = "Alvo Parcial (+20%/2.5R)" if bid == "institucional" else "Alvo Parcial 2R"
-        tg_msg = (
-            f"Estratégia: {meta['label']} ({setup_type})\n"
-            f"Mercado: {mkt_label} ({currency}) | Setor: {sector}\n"
-            f"Entrada (c/ {cfg['slippage_fee_pct']}% slippage): {_fmt_px(effective_entry)} {currency}\n"
-            f"Valor Alocado: {alloc_eur:.2f}€ ({quantity:.4f} un. | 1/{max_pos})\n"
-            f"Stop Técnico: {_fmt_px(real_stop_price)} (-{real_risk_pct:.2f}% | risco -{initial_risk_eur:.2f}€)\n"
-            f"{target_lbl}: {_fmt_px(target_price)}\n"
-            f"Priority Score: {priority_score:.1f}/100 | Score Base: {score:.1f}/100\n"
-            f"Motivo: {entry_reason}"
-        )
+        if bid == "connors_rsi2":
+            tg_title = f"🩸 [CONNORS RSI2] COMPRA (PÂNICO): {ticker}"
+            stop_line = (
+                "Stop-Loss: DESATIVADO (Modo Connors Puro)"
+                if real_stop_price <= 0
+                else f"Stop Catástrofe: {_fmt_px(real_stop_price)} (-{real_risk_pct:.1f}% | risco -{initial_risk_eur:.2f}€)"
+            )
+            tg_msg = (
+                f"Estratégia: {meta['label']} (Alto Risco · 1.000€)\n"
+                f"Mercado: {mkt_label} ({currency}) | Setor: {sector}\n"
+                f"Entrada (c/ {cfg['slippage_fee_pct']}% slippage): {_fmt_px(effective_entry)} {currency}\n"
+                f"Valor Alocado: {alloc_eur:.2f}€ ({quantity:.4f} un. | 1/{max_pos})\n"
+                f"RSI(2): {snapshot.get('rsi2')} | SMA 5 Alvo: {_fmt_px(target_price)} | SMA 200: {_fmt_px(float(snapshot.get('sma200') or 0))}\n"
+                f"{stop_line}\n"
+                f"Priority Score: {priority_score:.1f}/100 | VADER (auditoria): {snapshot.get('vader_score', 0):+.2f}\n"
+                f"Motivo: {entry_reason}"
+            )
+        elif bid == "turtle_pyramid":
+            tg_title = f"🐢 [TURTLE] COMPRA (1/{max_pyr_units}): {ticker}"
+            dl_days = 20 if donchian_sys == 2 else 10
+            next_add = round(effective_entry + 0.5 * entry_atr, 6)
+            tg_msg = (
+                f"Estratégia: {meta['label']} — Sistema S{donchian_sys} (Alto Risco · 1.000€)\n"
+                f"Mercado: {mkt_label} ({currency}) | Setor: {sector}\n"
+                f"Unidade 1/{max_pyr_units} (c/ {cfg['slippage_fee_pct']}% slippage): {_fmt_px(effective_entry)} {currency}\n"
+                f"Valor Alocado: {alloc_eur:.2f}€ ({quantity:.4f} un. | N=ATR20={_fmt_px(entry_atr)})\n"
+                f"Stop Conjunto (2N): {_fmt_px(real_stop_price)} (-{real_risk_pct:.2f}% | risco -{initial_risk_eur:.2f}€)\n"
+                f"Próxima Piramidação (+0.5N): {_fmt_px(next_add)} | Saída: Fecho < Donchian {dl_days}d\n"
+                f"Priority Score: {priority_score:.1f}/100\n"
+                f"Motivo: {entry_reason}"
+            )
+        else:
+            tg_title = f"{meta['emoji']} {meta['tg_prefix']} COMPRA ({setup_type}): {ticker}"
+            target_lbl = "Alvo Parcial (+20%/2.5R)" if bid == "institucional" else "Alvo Parcial 2R"
+            tg_msg = (
+                f"Estratégia: {meta['label']} ({setup_type})\n"
+                f"Mercado: {mkt_label} ({currency}) | Setor: {sector}\n"
+                f"Entrada (c/ {cfg['slippage_fee_pct']}% slippage): {_fmt_px(effective_entry)} {currency}\n"
+                f"Valor Alocado: {alloc_eur:.2f}€ ({quantity:.4f} un. | 1/{max_pos})\n"
+                f"Stop Técnico: {_fmt_px(real_stop_price)} (-{real_risk_pct:.2f}% | risco -{initial_risk_eur:.2f}€)\n"
+                f"{target_lbl}: {_fmt_px(target_price)}\n"
+                f"Priority Score: {priority_score:.1f}/100 | Score Base: {score:.1f}/100\n"
+                f"Motivo: {entry_reason}"
+            )
         self.notifier.dispatch(
-            title=f"{meta['emoji']} {meta['tg_prefix']} COMPRA ({setup_type}): {ticker}",
+            title=tg_title,
             message=tg_msg,
             level="success",
             category="BOT_BUY",
@@ -802,7 +962,7 @@ class AutonomousBotTraderService:
         }
 
     # ------------------------------------------------------------------
-    # Unified 5-Min Active Position Monitor (1 Deduplicated Fetch Across All 4 Bots)
+    # Unified 5-Min Active Position Monitor (1 Deduplicated Fetch Across All 6 Bots)
     # ------------------------------------------------------------------
     def monitor_open_positions(
         self,
@@ -814,13 +974,15 @@ class AutonomousBotTraderService:
         bot_id: Optional[str] = None,
     ) -> dict[str, Any]:
         """
-        Monitors open positions for `bot_id` or ALL 4 bots at once (fetching each unique ticker ONCE!).
-        Applies each bot's authentic exit strategy:
-        - All bots: Real Gap Stop-Loss (`STOP_LOSS_GAP` at real bar open) & Initial Stop / Breakeven
+        Monitors open positions for `bot_id` or ALL 6 bots at once (fetching each unique ticker ONCE!).
+        Applies each bot's authentic exit & pyramiding strategy:
+        - All bots (except Connors Pure No-Stop): Real Gap Stop-Loss (`STOP_LOSS_GAP`) & Stop-Loss
         - `minervini`:         50% Partial at 2.0R + Breakeven -> Daily close < EMA10 / SMA20
-        - `qullamaggie`:       40/50% Partial at 2.0R OR after 4 sessions if >= 1.5R + BE -> Daily close < SMA10 / SMA20
-        - `institucional`:     8-Week Hold Rule (+20% within 15 biz days -> BE & hold 8w / SMA50) OR 50% at min(+20%, 2.5R) + BE -> 2 consecutive closes < EMA10 (`EMA10_2D`) or < SMA50
-        - `weinstein_squeeze`: 50% Partial at 2.0R + Breakeven -> Daily close < SMA50 / SMA150 / AVWAP OR Stage 3/4 transition
+        - `qullamaggie`:       50% Partial at 2.0R OR after 4 sessions if >= 1.5R + BE -> Daily close < SMA10 / SMA20
+        - `institucional`:     8-Week Hold Rule (+20% within 15 biz days -> BE & hold 8w / SMA50) OR 50% at min(+20%, 2.5R) + BE -> 2 consecutive closes < EMA10 or < SMA50
+        - `weinstein_squeeze`: 50% Partial at 2.0R + Breakeven -> Daily close < SMA50 / SMA150 / AVWAP OR Stage 3/4
+        - `connors_rsi2`:      NO 2R partial! 100% close on daily close > SMA 5 (`CONNORS_SMA5_EXIT`), optional catastrophe stop (-12% or Pure No-Stop), optional `max_hold_days` Time Stop
+        - `turtle_pyramid`:    NO 2R partial! Auto-pyramids up to 4 units at every +0.5N (ratchets joint stop to max(stop, add_px - 2N), caps at 12 total / 6 sector / 8 crypto units), 100% exit on 2N stop or daily close < Donchian Low 10/20
         """
         now_dt = now_utc or datetime.now(timezone.utc)
         now_ts = time.time()
@@ -844,9 +1006,9 @@ class AutonomousBotTraderService:
                 for bid in target_bots:
                     conn.execute("UPDATE bot_config SET last_monitor_at = ? WHERE bot_id = ?", (now_ts, bid))
                     self._record_daily_equity(conn, bot_id=bid)
-            return {"checked": 0, "partials": [], "closed": [], "hold_8w_activated": [], "warnings": []}
+            return {"checked": 0, "partials": [], "pyramids": [], "closed": [], "hold_8w_activated": [], "warnings": []}
 
-        # Deduplicate tickers across ALL 4 bots so each unique ticker is fetched ONCE!
+        # Deduplicate tickers across ALL 6 bots so each unique ticker is fetched ONCE!
         unique_tickers: dict[str, str] = {}
         for pos in positions:
             tk = pos["ticker"]
@@ -858,7 +1020,7 @@ class AutonomousBotTraderService:
         snapshots: dict[str, dict[str, Any]] = {}
         warnings: list[str] = []
 
-        # Fetch missing tickers via batch OHLCV (12-15mo so SMA150 & AVWAP are exact!)
+        # Fetch missing tickers via batch OHLCV (15mo so SMA150, SMA200, AVWAP, Donchian 10/20 are exact!)
         to_fetch = [tk for tk in unique_tickers.keys() if not (market_overrides and tk in market_overrides)]
         fetched_dfs: dict[str, pd.DataFrame] = {}
         if to_fetch:
@@ -877,9 +1039,11 @@ class AutonomousBotTraderService:
                 continue
 
             closes = df["close"].astype(float)
+            lows = df["low"].astype(float)
             last = df.iloc[-1]
             last_date = str(last["date"])[:10]
 
+            sma5_s = closes.rolling(5).mean()
             ema10_s = closes.ewm(span=10, adjust=False).mean()
             sma10_s = closes.rolling(10).mean()
             sma20_s = closes.rolling(20).mean()
@@ -902,6 +1066,13 @@ class AutonomousBotTraderService:
                 except Exception:
                     return None
 
+            # Donchian Low 10 & 20 strictly excluding the evaluated bar (authentic Turtle exit channel!)
+            c_pos = len(df) + completed_idx if completed_idx < 0 else completed_idx
+            comp_dl10 = round(float(lows.iloc[c_pos - 10 : c_pos].min()), 6) if c_pos >= 10 else None
+            comp_dl20 = round(float(lows.iloc[c_pos - 20 : c_pos].min()), 6) if c_pos >= 20 else None
+            latest_dl10 = round(float(lows.iloc[-11:-1].min()), 6) if len(lows) >= 11 else (round(float(lows.iloc[-10:].min()), 6) if len(lows) >= 10 else None)
+            latest_dl20 = round(float(lows.iloc[-21:-1].min()), 6) if len(lows) >= 21 else (round(float(lows.iloc[-20:].min()), 6) if len(lows) >= 20 else None)
+
             comp_sma150 = _at(sma150_s, completed_idx)
             prev_sma150 = _at(sma150_s, completed_idx - 20) if len(df) >= 175 else None
             sma150_slope = (
@@ -912,6 +1083,7 @@ class AutonomousBotTraderService:
             comp_avwap = avwap_prev if completed_idx == -2 else avwap_latest
 
             comp_ma_map = {
+                "SMA5": _at(sma5_s, completed_idx),
                 "EMA10": _at(ema10_s, completed_idx),
                 "EMA10_2D": _at(ema10_s, completed_idx),
                 "SMA10": _at(sma10_s, completed_idx),
@@ -919,8 +1091,11 @@ class AutonomousBotTraderService:
                 "SMA50": _at(sma50_s, completed_idx),
                 "SMA150": comp_sma150,
                 "AVWAP": round(comp_avwap, 6) if comp_avwap is not None else None,
+                "DONCHIAN10": comp_dl10,
+                "DONCHIAN20": comp_dl20,
             }
             latest_ma_map = {
+                "SMA5": _at(sma5_s, -1),
                 "EMA10": _at(ema10_s, -1),
                 "EMA10_2D": _at(ema10_s, -1),
                 "SMA10": _at(sma10_s, -1),
@@ -928,6 +1103,8 @@ class AutonomousBotTraderService:
                 "SMA50": _at(sma50_s, -1),
                 "SMA150": _at(sma150_s, -1),
                 "AVWAP": round(avwap_latest, 6) if avwap_latest is not None else None,
+                "DONCHIAN10": latest_dl10,
+                "DONCHIAN20": latest_dl20,
             }
 
             snapshots[tk] = {
@@ -944,6 +1121,7 @@ class AutonomousBotTraderService:
             }
 
         partials_done: list[dict[str, Any]] = []
+        pyramids_done: list[dict[str, Any]] = []
         closed_done: list[dict[str, Any]] = []
         hold_8w_events: list[dict[str, Any]] = []
         pending_telegram: list[dict[str, Any]] = []
@@ -975,7 +1153,7 @@ class AutonomousBotTraderService:
 
                 entry_px = float(pos["entry_price"])
                 init_stop = float(pos["initial_stop_price"])
-                risk_1r = max(entry_px - init_stop, 1e-6)
+                risk_1r = max(entry_px - init_stop, 1e-6) if init_stop > 0 else max(entry_px * 0.12, 1e-6)
                 live_r = (live_px - entry_px) / risk_1r
                 live_gain_pct = ((live_px - entry_px) / max(entry_px, 1e-6)) * 100.0
 
@@ -995,6 +1173,11 @@ class AutonomousBotTraderService:
                 hold_8w = int(pos.get("hold_8w_rule_active") or 0)
                 consec_below = int(pos.get("consecutive_ma_closes_below") or 0)
                 last_check_dt = str(pos.get("last_trailing_check_date") or "")
+                pyr_units = int(pos.get("pyramid_units") or 1)
+                max_pyr_units = max(1, min(4, int(cfg.get("max_pyramid_units") or pos.get("max_pyramid_units") or (4 if bid == "turtle_pyramid" else 1))))
+                entry_atr = float(pos.get("entry_atr") or 0.0)
+                last_add_px = float(pos.get("last_add_price") or entry_px)
+                donchian_sys = int(pos.get("donchian_system") or 1)
 
                 comp_ma_map = snap.get("completed_ma_map") or {}
                 latest_ma_map = snap.get("latest_ma_map") or {}
@@ -1013,9 +1196,11 @@ class AutonomousBotTraderService:
                 comp_sma150 = comp_ma_map.get("SMA150", snap.get("completed_sma150"))
                 sma150_slope = float(snap.get("sma150_slope_pct") or 0.0)
 
-                # --- STEP A: Real Gap Stop-Loss / Stop-Loss / Breakeven FIRST (All 4 Bots) ---
-                gap_hit = bool(is_after_entry_bar and bar_open < stop_px)
-                stop_hit = bool(gap_hit or live_px <= stop_px or (is_after_entry_bar and bar_low <= stop_px))
+                # --- STEP A: Real Gap Stop-Loss / Stop-Loss / Breakeven FIRST ---
+                # Connors Pure No-Stop disables stop-loss completely!
+                stop_disabled = (bid == "connors_rsi2") and (bool(cfg.get("connors_pure_no_stop")) or stop_px <= 0.0)
+                gap_hit = False if stop_disabled else bool(is_after_entry_bar and bar_open < stop_px)
+                stop_hit = False if stop_disabled else bool(gap_hit or live_px <= stop_px or (is_after_entry_bar and bar_low <= stop_px))
 
                 if stop_hit:
                     if gap_hit:
@@ -1025,11 +1210,16 @@ class AutonomousBotTraderService:
                     else:
                         exec_raw = min(stop_px, live_px)
                         exit_type = "BREAKEVEN" if (partial_taken == 1 or hold_8w == 1) else "STOP_LOSS"
-                        exit_reason = (
-                            f"Stop de Breakeven atingido ({_fmt_px(exec_raw)}) após proteção de lucro."
-                            if (partial_taken == 1 or hold_8w == 1)
-                            else f"Stop Técnico atingido ({_fmt_px(exec_raw)} <= {_fmt_px(stop_px)})."
-                        )
+                        if bid == "connors_rsi2":
+                            exit_reason = f"Stop de Catástrofe Connors atingido ({_fmt_px(exec_raw)} <= {_fmt_px(stop_px)})."
+                        elif bid == "turtle_pyramid":
+                            exit_reason = f"Stop de Volatilidade Turtle (2N) atingido ({_fmt_px(exec_raw)} <= {_fmt_px(stop_px)}) — 100% das {pyr_units} unidade(s) encerradas."
+                        else:
+                            exit_reason = (
+                                f"Stop de Breakeven atingido ({_fmt_px(exec_raw)}) após proteção de lucro."
+                                if (partial_taken == 1 or hold_8w == 1)
+                                else f"Stop Técnico atingido ({_fmt_px(exec_raw)} <= {_fmt_px(stop_px)})."
+                            )
 
                     closed_rec, tg_payload = self._close_position_in_tx(
                         conn, pos, exec_raw, exit_type, exit_reason, slip, now_ts
@@ -1038,6 +1228,164 @@ class AutonomousBotTraderService:
                     pending_telegram.append(tg_payload)
                     touched_bots.add(bid)
                     continue
+
+                # --- STEP B0: AUTOMATIC TURTLE PYRAMIDING (`turtle_pyramid` ONLY!) ---
+                if bid == "turtle_pyramid" and pyr_units < max_pyr_units and entry_atr > 0.0:
+                    trigger_px = round(last_add_px + 0.5 * entry_atr, 6)
+                    if live_px >= trigger_px - 1e-9:
+                        eq_now, cash_now, _, _ = self._compute_equity_snapshot(conn, bot_id=bid)
+                        cur_rows = conn.execute(
+                            "SELECT asset_type, sector, COALESCE(pyramid_units, 1) AS pyramid_units FROM bot_positions WHERE bot_id = ?",
+                            (bid,),
+                        ).fetchall()
+                        total_units_now = sum(int(r["pyramid_units"] or 1) for r in cur_rows)
+                        pos_sector = str(pos.get("sector") or "Outro")
+                        sector_units_now = sum(int(r["pyramid_units"] or 1) for r in cur_rows if (r["sector"] or "Outro") == pos_sector)
+                        crypto_units_now = sum(int(r["pyramid_units"] or 1) for r in cur_rows if r["asset_type"] == "crypto")
+
+                        max_total_units = int(cfg.get("max_total_units") or 12)
+                        max_sector_units = int(cfg.get("max_positions_per_sector") or 2) * 3
+                        max_crypto_units = int(cfg.get("max_crypto_positions") or 4) * 2
+
+                        can_add_unit = (
+                            total_units_now < max_total_units
+                            and (pos["asset_type"] != "crypto" or crypto_units_now < max_crypto_units)
+                            and (pos_sector == "Outro" or sector_units_now < max_sector_units)
+                        )
+                        if can_add_unit:
+                            add_eff_px = round(live_px * (1.0 + slip), 6)
+                            add_alloc_eur = self._allocation_for_turtle_unit(
+                                eq_now, cash_now, add_eff_px, entry_atr, float(cfg.get("risk_per_unit_pct") or 2.0)
+                            )
+                            if add_alloc_eur >= 10.0:
+                                add_qty = round((add_alloc_eur * fx) / add_eff_px, 6)
+                                add_fee_eur = max(
+                                    round(add_alloc_eur - ((add_qty * live_px) / fx), 4),
+                                    round(add_alloc_eur * slip, 4),
+                                )
+                                new_qty = round(qty + add_qty, 6)
+                                new_init_qty = round(init_qty + add_qty, 6)
+                                new_entry_px = round(((qty * entry_px) + (add_qty * add_eff_px)) / max(new_qty, 1e-9), 6)
+                                new_alloc_eur = round(alloc_eur + add_alloc_eur, 2)
+                                new_fees = round(fees_acc + add_fee_eur, 4)
+                                new_pyr_units = pyr_units + 1
+                                new_last_add_px = add_eff_px
+                                # Ratchet joint Stop-Loss upward: max(current_stop, new_eff_entry - 2.0 * N)
+                                new_stop_px = max(stop_px, round(add_eff_px - 2.0 * entry_atr, 6))
+                                new_be_px = round(new_entry_px * (1.0 + slip), 6)
+                                next_add_after = round(new_last_add_px + 0.5 * entry_atr, 6)
+
+                                try:
+                                    snap_obj = json.loads(pos.get("entry_snapshot_json") or "{}")
+                                except Exception:
+                                    snap_obj = {}
+                                pyr_hist = list(snap_obj.get("pyramid_history") or [])
+                                pyr_hist.append(
+                                    {
+                                        "unit": new_pyr_units,
+                                        "price": add_eff_px,
+                                        "raw_price": live_px,
+                                        "allocated_eur": add_alloc_eur,
+                                        "quantity": add_qty,
+                                        "avg_entry_after": new_entry_px,
+                                        "stop_after": new_stop_px,
+                                        "at": datetime.fromtimestamp(now_ts, tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+                                    }
+                                )
+                                snap_obj["pyramid_history"] = pyr_hist
+                                snap_obj["next_pyramid_price"] = next_add_after
+                                snap_json_new = json.dumps(snap_obj, default=str)
+
+                                new_cash = round(cash_now - add_alloc_eur, 2)
+                                conn.execute("UPDATE bot_config SET cash_eur = ?, updated_at = ? WHERE bot_id = ?", (new_cash, now_ts, bid))
+                                conn.execute(
+                                    """
+                                    UPDATE bot_positions
+                                    SET entry_price = ?, entry_cost_eur = ?, fees_eur = ?,
+                                        quantity = ?, initial_quantity = ?, allocated_eur = ?,
+                                        current_stop_price = ?, breakeven_price = ?,
+                                        pyramid_units = ?, max_pyramid_units = ?, last_add_price = ?,
+                                        entry_snapshot_json = ?, updated_at = ?
+                                    WHERE id = ?
+                                    """,
+                                    (
+                                        new_entry_px, new_alloc_eur, new_fees,
+                                        new_qty, new_init_qty, new_alloc_eur,
+                                        new_stop_px, new_be_px,
+                                        new_pyr_units, max_pyr_units, new_last_add_px,
+                                        snap_json_new, now_ts, pos["id"],
+                                    ),
+                                )
+
+                                # Sync local state & pos dict for subsequent checks in this same monitor pass
+                                qty, init_qty, entry_px, alloc_eur = new_qty, new_init_qty, new_entry_px, new_alloc_eur
+                                fees_acc, stop_px, be_px = new_fees, new_stop_px, new_be_px
+                                pyr_units, last_add_px = new_pyr_units, new_last_add_px
+                                pos["quantity"] = qty
+                                pos["initial_quantity"] = init_qty
+                                pos["entry_price"] = entry_px
+                                pos["allocated_eur"] = alloc_eur
+                                pos["fees_eur"] = fees_acc
+                                pos["current_stop_price"] = stop_px
+                                pos["pyramid_units"] = pyr_units
+                                pos["max_pyramid_units"] = max_pyr_units
+                                pos["last_add_price"] = last_add_px
+                                pos["entry_snapshot_json"] = snap_json_new
+
+                                pyr_reason = (
+                                    f"Piramidação Turtle ({pyr_units}/{max_pyr_units}) acionada em {_fmt_px(add_eff_px)} (+0.5N): "
+                                    f"+{add_alloc_eur:.2f}€ (Total {alloc_eur:.2f}€). Novo preço médio {_fmt_px(entry_px)}; "
+                                    f"Stop conjunto puxado para {_fmt_px(stop_px)} (2N)."
+                                )
+                                self._insert_log(
+                                    conn, tk, pos["asset_type"], "PYRAMID_ADD", pyr_reason,
+                                    pos["macro_regime"], add_eff_px, trigger_px, pos["initial_risk_pct"], pos["vcp_score"],
+                                    {
+                                        "unit": pyr_units,
+                                        "max_units": max_pyr_units,
+                                        "added_eur": add_alloc_eur,
+                                        "total_allocated_eur": alloc_eur,
+                                        "avg_entry_price": entry_px,
+                                        "new_joint_stop": stop_px,
+                                    },
+                                    bot_id=bid,
+                                )
+                                pyramids_done.append(
+                                    {
+                                        "bot_id": bid,
+                                        "ticker": tk,
+                                        "unit": pyr_units,
+                                        "max_units": max_pyr_units,
+                                        "price": add_eff_px,
+                                        "avg_entry_price": entry_px,
+                                        "allocated_eur": alloc_eur,
+                                        "new_stop": stop_px,
+                                    }
+                                )
+                                touched_bots.add(bid)
+
+                                eq_after, cash_after, _, _ = self._compute_equity_snapshot(conn, bot_id=bid)
+                                next_line = (
+                                    f"Próxima Unidade ({pyr_units + 1}/{max_pyr_units}): {_fmt_px(next_add_after)} (+0.5N)"
+                                    if pyr_units < max_pyr_units
+                                    else "Pirâmide COMPLETA (4/4 unidades no máximo!)"
+                                )
+                                pending_telegram.append(
+                                    {
+                                        "title": f"🐢 [TURTLE] PIRAMIDAÇÃO ({pyr_units}/{max_pyr_units}): {tk}",
+                                        "message": (
+                                            f"Unidade {pyr_units}/{max_pyr_units} adicionada em {_fmt_px(add_eff_px)} {pos['currency']} (+{add_alloc_eur:.2f}€)\n"
+                                            f"Novo Preço Médio Ponderado: {_fmt_px(entry_px)} {pos['currency']}\n"
+                                            f"Total Alocado na Posição: {alloc_eur:.2f}€ ({qty:.4f} un.)\n"
+                                            f"Novo Stop Conjunto (2N): {_fmt_px(stop_px)} (protege unidades anteriores)\n"
+                                            f"{next_line}\n"
+                                            f"Carteira Turtle: Saldo {cash_after:.2f}€ | Equity {eq_after:.2f}€"
+                                        ),
+                                        "level": "success",
+                                        "category": "BOT_BUY",
+                                        "ticker": tk,
+                                    }
+                                )
 
                 # --- STEP B1: O'Neil 8-Week Hold Rule (`institucional` ONLY!) ---
                 if bid == "institucional" and partial_taken == 0 and hold_8w == 0:
@@ -1074,12 +1422,12 @@ class AutonomousBotTraderService:
                             }
                         )
 
-                # --- STEP B2: Strategy-Specific Partial Profit + Breakeven ---
+                # --- STEP B2: Strategy-Specific Partial Profit + Breakeven (SKIP for Connors & Turtle!) ---
                 hit_partial = False
                 partial_trigger_label = "Alvo 2R"
                 exec_partial_raw = target_2r
 
-                if partial_taken == 0 and hold_8w == 0:
+                if bid not in ("connors_rsi2", "turtle_pyramid") and partial_taken == 0 and hold_8w == 0:
                     if bid == "qullamaggie":
                         hit_2r = bool(live_px >= target_2r or (is_after_entry_bar and bar_high >= target_2r))
                         hit_4d = bool(elapsed_days >= 4.0 and live_r >= 1.5)
@@ -1184,7 +1532,7 @@ class AutonomousBotTraderService:
                         }
                     )
 
-                # --- STEP C: Strategy-Specific Trailing Stop on Completed Daily Bar ---
+                # --- STEP C: Strategy-Specific Exit on Completed Daily Bar (incl. Connors SMA 5/TimeStop & Turtle Donchian) ---
                 comp_close = snap.get("completed_close")
                 comp_date = str(snap.get("completed_date") or "")
                 partial_date = (
@@ -1202,7 +1550,55 @@ class AutonomousBotTraderService:
                 exit_type = f"TRAILING_{ma_mode}"
                 exit_reason = ""
 
-                if valid_completed_day:
+                if bid == "connors_rsi2":
+                    comp_sma5 = comp_ma_map.get("SMA5", snap.get("completed_sma5"))
+                    latest_sma5 = latest_ma_map.get("SMA5", snap.get("latest_sma5"))
+                    if latest_sma5 is not None:
+                        latest_ma = latest_sma5
+                        target_2r = float(latest_sma5)
+                    if valid_completed_day and comp_sma5 is not None and float(comp_close) > float(comp_sma5):
+                        trailing_triggered = True
+                        exit_type = "CONNORS_SMA5_EXIT"
+                        exit_reason = (
+                            f"Saída Clássica Connors: fecho diário ({_fmt_px(float(comp_close))}) acima da SMA 5 "
+                            f"({_fmt_px(float(comp_sma5))}) — 100% encerrado no ressalto."
+                        )
+                    else:
+                        max_hold = int(cfg.get("max_hold_days") or 0)
+                        if max_hold > 0:
+                            if snap.get("elapsed_biz_days_override") is not None:
+                                biz_days = float(snap["elapsed_biz_days_override"])
+                            elif snap.get("elapsed_days_override") is not None:
+                                biz_days = float(snap["elapsed_days_override"])
+                            elif pos["asset_type"] == "crypto":
+                                biz_days = elapsed_days
+                            else:
+                                try:
+                                    biz_days = float(max(0, len(pd.bdate_range(opened_date, today_utc_str)) - 1))
+                                except Exception:
+                                    biz_days = elapsed_days * (5.0 / 7.0)
+                            if biz_days >= float(max_hold):
+                                trailing_triggered = True
+                                exit_type = "CONNORS_TIME_STOP"
+                                exit_reason = (
+                                    f"Time Stop Connors atingido ({biz_days:.1f} dias úteis ≥ limite {max_hold}d "
+                                    f"sem recuperar a SMA 5): 100% encerrado."
+                                )
+                elif bid == "turtle_pyramid":
+                    dl_key = "DONCHIAN20" if donchian_sys == 2 else "DONCHIAN10"
+                    dl_days = 20 if donchian_sys == 2 else 10
+                    comp_dl = comp_ma_map.get(dl_key, snap.get(f"completed_donchian_low_{dl_days}"))
+                    latest_dl = latest_ma_map.get(dl_key, snap.get(f"latest_donchian_low_{dl_days}"))
+                    if latest_dl is not None:
+                        latest_ma = latest_dl
+                    if valid_completed_day and comp_dl is not None and float(comp_close) < float(comp_dl):
+                        trailing_triggered = True
+                        exit_type = "TURTLE_DONCHIAN_EXIT"
+                        exit_reason = (
+                            f"Saída Canal Donchian {dl_days}d (S{donchian_sys}): fecho diário ({_fmt_px(float(comp_close))}) "
+                            f"abaixo do mínimo {dl_days}d ({_fmt_px(float(comp_dl))}) — 100% das {pyr_units} unidade(s) encerradas."
+                        )
+                elif valid_completed_day:
                     c_close_val = float(comp_close)
 
                     if bid == "institucional" and hold_8w == 1 and elapsed_days < 56.0:
@@ -1274,7 +1670,7 @@ class AutonomousBotTraderService:
                 conn.execute(
                     """
                     UPDATE bot_positions
-                    SET quantity = ?, current_price = ?, current_stop_price = ?,
+                    SET quantity = ?, current_price = ?, current_stop_price = ?, target_2r_price = ?,
                         partial_2r_taken = ?, partial_2r_price = ?, partial_2r_pnl_eur = ?,
                         partial_2r_proceeds_eur = ?, partial_2r_at = ?, fees_eur = ?,
                         trailing_ma_value = ?, hold_8w_rule_active = ?,
@@ -1283,7 +1679,7 @@ class AutonomousBotTraderService:
                     WHERE id = ?
                     """,
                     (
-                        qty, live_px, stop_px,
+                        qty, live_px, stop_px, target_2r,
                         partial_taken, partial_price, partial_pnl_eur,
                         partial_proceeds_eur, partial_at, fees_acc,
                         latest_ma, hold_8w, consec_below, last_check_dt,
@@ -1298,12 +1694,13 @@ class AutonomousBotTraderService:
         for n_item in pending_telegram:
             self.notifier.dispatch(**n_item, persist_alert=True)
 
-        if (partials_done or closed_done or hold_8w_events) and self.db is default_db:
+        if (partials_done or pyramids_done or closed_done or hold_8w_events) and self.db is default_db:
             cloud_backup_service.schedule_sync(f"bot_exit_{'_'.join(sorted(touched_bots))}")
 
         return {
             "checked": len(snapshots),
             "partials": partials_done,
+            "pyramids": pyramids_done,
             "closed": closed_done,
             "hold_8w_activated": hold_8w_events,
             "warnings": list(dict.fromkeys(warnings)),
@@ -1333,6 +1730,9 @@ class AutonomousBotTraderService:
         partial_pnl = float(pos["partial_2r_pnl_eur"] or 0.0)
         partial_price = pos.get("partial_2r_price")
         hold_8w = int(pos.get("hold_8w_rule_active") or 0)
+        pyr_units = int(pos.get("pyramid_units") or 1)
+        max_pyr_units = int(pos.get("max_pyramid_units") or 1)
+        donchian_sys = int(pos.get("donchian_system") or 1)
         fees_acc = float(pos["fees_eur"] or 0.0)
 
         effective_exit = round(exec_raw_price * (1.0 - slip), 6)
@@ -1359,17 +1759,19 @@ class AutonomousBotTraderService:
                 entry_price, exit_price, initial_quantity, allocated_eur,
                 initial_stop_price, initial_risk_pct, target_2r_price,
                 partial_2r_taken, partial_2r_price, partial_2r_pnl_eur, hold_8w_rule_active,
+                pyramid_units,
                 net_pnl_eur, net_pnl_pct, fees_eur, r_multiple,
                 exit_type, exit_reason, duration_hours,
                 vcp_score, priority_score, sector, macro_regime, entry_reason, entry_snapshot_json,
                 opened_at, closed_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 bid, tk, pos["asset_type"], str(pos.get("setup_type") or "VCP"), pos["currency"], fx,
                 entry_px, effective_exit, init_qty, alloc_eur,
                 float(pos["initial_stop_price"]), float(pos["initial_risk_pct"]), float(pos["target_2r_price"]),
                 partial_taken, partial_price, partial_pnl, hold_8w,
+                pyr_units,
                 net_pnl_eur, net_pnl_pct, total_fees, r_mult,
                 exit_type, exit_reason, duration_h,
                 float(pos["vcp_score"] or 0.0), float(pos.get("priority_score") or 0.0),
@@ -1388,7 +1790,7 @@ class AutonomousBotTraderService:
             conn, tk, pos["asset_type"], "EXECUTED_SELL",
             f"[{exit_type}] {exit_reason} Resultado líquido: {net_pnl_eur:+.2f}€ ({net_pnl_pct:+.2f}%).",
             pos["macro_regime"], effective_exit, None, float(pos["initial_risk_pct"]), float(pos["vcp_score"] or 0.0),
-            {"exit_type": exit_type, "net_pnl_eur": net_pnl_eur, "r_multiple": r_mult}, bot_id=bid,
+            {"exit_type": exit_type, "net_pnl_eur": net_pnl_eur, "r_multiple": r_mult, "pyramid_units": pyr_units}, bot_id=bid,
         )
         eq_now, cash_now, _, _ = self._compute_equity_snapshot(conn, bot_id=bid)
 
@@ -1404,12 +1806,38 @@ class AutonomousBotTraderService:
             "TRAILING_SMA150": "Trailing Stop (SMA 150)",
             "TRAILING_AVWAP": "Trailing Stop (AVWAP)",
             "TRAILING_STAGE3_4": "Transição Stage 3/4",
+            "CONNORS_SMA5_EXIT": "SMA 5",
+            "CONNORS_TIME_STOP": "Time Stop",
+            "TURTLE_DONCHIAN_EXIT": f"Donchian {20 if donchian_sys == 2 else 10}d",
             "MANUAL_CLOSE": "Fecho Manual",
         }
         tg_level = "success" if net_pnl_eur > 0 else ("info" if abs(net_pnl_eur) < 0.25 else "danger")
+
+        if bid == "connors_rsi2":
+            if exit_type == "CONNORS_SMA5_EXIT":
+                tg_title = f"✅ [CONNORS RSI2] FECHO (SMA 5): {tk}"
+            elif exit_type in ("STOP_LOSS", "STOP_LOSS_GAP"):
+                tg_title = f"🔴 [CONNORS RSI2] STOP CATÁSTROFE: {tk}"
+            elif exit_type == "CONNORS_TIME_STOP":
+                tg_title = f"⏱️ [CONNORS RSI2] TIME STOP: {tk}"
+            else:
+                tg_title = f"🩸 [CONNORS RSI2] FECHO ({exit_labels.get(exit_type, exit_type)}): {tk}"
+        elif bid == "turtle_pyramid":
+            dl_days = 20 if donchian_sys == 2 else 10
+            if exit_type == "TURTLE_DONCHIAN_EXIT":
+                tg_title = f"🏁 [TURTLE] FECHO (DONCHIAN {dl_days}D): {tk}"
+            elif exit_type in ("STOP_LOSS", "STOP_LOSS_GAP"):
+                tg_title = f"🏁 [TURTLE] FECHO (STOP 2N): {tk}"
+            else:
+                tg_title = f"🏁 [TURTLE] FECHO ({exit_labels.get(exit_type, exit_type)}): {tk}"
+        else:
+            tg_title = f"{meta['emoji']} {meta['tg_prefix']} FECHO ({exit_labels.get(exit_type, exit_type)}): {tk}"
+
+        units_line = f"Unidades Piramidadas: {pyr_units}/{max_pyr_units} (Total alocado {alloc_eur:.2f}€)\n" if bid == "turtle_pyramid" else ""
         tg_payload = {
-            "title": f"{meta['emoji']} {meta['tg_prefix']} FECHO ({exit_labels.get(exit_type, exit_type)}): {tk}",
+            "title": tg_title,
             "message": (
+                f"{units_line}"
                 f"Entrada: {_fmt_px(entry_px)} → Saída: {_fmt_px(effective_exit)} {pos['currency']}\n"
                 f"Resultado Líquido: {net_pnl_eur:+.2f}€ ({net_pnl_pct:+.2f}% | {r_mult:+.2f}R)\n"
                 f"Taxas/Slippage totais: -{total_fees:.2f}€ | Duração: {_format_duration_pt(duration_h)}\n"
@@ -1504,8 +1932,9 @@ class AutonomousBotTraderService:
                 except Exception as exc:
                     logger.warning("[Arena] Falha na descoberta ~7.000 EUA (%s): %s", preset_id, exc)
 
-        # Select promising candidates across ALL 4 strategy lenses to live-refresh in 1 single batch!
-        promising: list[dict[str, Any]] = []
+        # Select promising candidates across ALL 6 strategy lenses to live-refresh in 1 single batch!
+        promising_breakout: list[dict[str, Any]] = []
+        promising_connors: list[dict[str, Any]] = []
         for cand in merged_by_ticker.values():
             c_type = cand.get("asset_type") or "stock"
             if asset_type and c_type != asset_type:
@@ -1515,8 +1944,12 @@ class AutonomousBotTraderService:
 
             vcp = cand.get("vcp") or {}
             tt = cand.get("trend_template") or {}
+            tt_m = tt.get("metrics") or {}
             quant = cand.get("quant") or {}
             score = float(cand.get("score") or 0)
+            price_c = float(cand.get("price") or 0)
+            sma200_c = float(tt_m.get("sma200") or 0)
+            day_chg_c = float(cand.get("daily_change_pct") or 0)
             dist = float(vcp.get("distance_to_pivot_pct") if vcp.get("distance_to_pivot_pct") is not None else -99)
 
             is_minervini_watch = bool(tt.get("passed") and score >= 55 and -4.0 <= dist <= 4.5)
@@ -1535,13 +1968,39 @@ class AutonomousBotTraderService:
                 or (quant.get("ttm_squeeze") or {}).get("squeeze_on")
                 or (int((quant.get("weinstein") or {}).get("stage") or 0) == 2 and float(quant.get("mansfield_rs") or -1) > 0)
             )
+            is_turtle_watch = bool(
+                dist >= -2.5
+                or score >= 55
+                or c_type == "crypto"
+                or (tt_m.get("pct_from_52w_high") is not None and float(tt_m.get("pct_from_52w_high")) >= -12.0)
+            )
+            is_connors_watch = bool(
+                ((sma200_c > 0 and price_c > sma200_c) or tt.get("passed_count", 0) >= 4 or c_type == "crypto")
+                and (day_chg_c < -0.5 or dist < -1.0 or c_type == "crypto")
+            )
 
-            if is_minervini_watch or is_qulla_watch or is_inst_watch or is_weinstein_watch:
+            if is_minervini_watch or is_qulla_watch or is_inst_watch or is_weinstein_watch or is_turtle_watch:
+                promising_breakout.append(cand)
+            if is_connors_watch:
+                promising_connors.append(cand)
+
+        # Reserve up to 12 deepest pullbacks above SMA200 for Connors + 43 breakout/momentum leaders (cap 55 unique in 1 batch!)
+        promising_breakout.sort(key=lambda x: float(x.get("score") or 0), reverse=True)
+        promising_connors.sort(key=lambda x: float(x.get("daily_change_pct") or 0))
+        seen_tks: set[str] = set()
+        promising: list[dict[str, Any]] = []
+        for cand in promising_connors[:12]:
+            tk_u = str(cand["ticker"]).upper()
+            if tk_u not in seen_tks:
+                seen_tks.add(tk_u)
                 promising.append(cand)
-
-        # Cap batch live refresh to Top 45 highest-scoring unique tickers (lightweight for Render Free!)
-        promising.sort(key=lambda x: float(x.get("score") or 0), reverse=True)
-        promising = promising[:45]
+        for cand in promising_breakout:
+            if len(promising) >= 55:
+                break
+            tk_u = str(cand["ticker"]).upper()
+            if tk_u not in seen_tks:
+                seen_tks.add(tk_u)
+                promising.append(cand)
 
         fresh_ohlcv_map: dict[str, pd.DataFrame] = {}
         updated_candidates: list[dict[str, Any]] = []
@@ -1558,8 +2017,18 @@ class AutonomousBotTraderService:
                     fresh_ohlcv_map[tk] = df_live
                     live_price = float(df_live["close"].iloc[-1])
                     live_dist = round(((live_price - pivot) / pivot) * 100.0, 2) if pivot > 0 else vcp.get("distance_to_pivot_pct")
+                    live_chg = cand.get("daily_change_pct")
+                    if len(df_live) >= 2:
+                        p_prev = float(df_live["close"].iloc[-2])
+                        if p_prev > 0:
+                            live_chg = round(((live_price - p_prev) / p_prev) * 100.0, 2)
                     updated_candidates.append(
-                        {**cand, "price": live_price, "vcp": {**vcp, "distance_to_pivot_pct": live_dist}}
+                        {
+                            **cand,
+                            "price": live_price,
+                            "daily_change_pct": live_chg,
+                            "vcp": {**vcp, "distance_to_pivot_pct": live_dist},
+                        }
                     )
                 else:
                     updated_candidates.append(cand)
@@ -1800,6 +2269,9 @@ class AutonomousBotTraderService:
         decision_rows = [d for d in decision_rows if d.get("ticker") != "MACRO"]
         rejected_logs = [d for d in decision_rows if d["decision"] == "REJECTED"]
 
+        open_units_cnt = sum(int(p.get("pyramid_units") or 1) for p in open_rows)
+        max_total_units_cfg = int(cfg.get("max_total_units") or (12 if bid == "turtle_pyramid" else int(cfg["max_positions"])))
+
         return {
             "bot_id": bid,
             "meta": {
@@ -1809,13 +2281,21 @@ class AutonomousBotTraderService:
             "config": {
                 **cfg,
                 "enabled": bool(cfg["enabled"]),
-                "partial_exit_pct": float(cfg.get("partial_exit_pct") or 50.0),
+                "partial_exit_pct": float(cfg.get("partial_exit_pct") or meta["default_partial_pct"]),
                 "max_positions_per_sector": int(cfg.get("max_positions_per_sector") or 2),
-                "max_crypto_positions": int(cfg.get("max_crypto_positions") or 3),
+                "max_crypto_positions": int(cfg.get("max_crypto_positions") or (4 if bid == "turtle_pyramid" else 3)),
+                "rsi2_threshold": float(cfg.get("rsi2_threshold") if cfg.get("rsi2_threshold") is not None else 10.0),
+                "connors_pure_no_stop": bool(cfg.get("connors_pure_no_stop")),
+                "max_hold_days": int(cfg.get("max_hold_days") or 0),
+                "risk_per_unit_pct": float(cfg.get("risk_per_unit_pct") or 2.0),
+                "max_pyramid_units": int(cfg.get("max_pyramid_units") or (4 if bid == "turtle_pyramid" else 1)),
+                "max_total_units": max_total_units_cfg,
+                "turtle_system_mode": str(cfg.get("turtle_system_mode") or "S1").upper(),
                 "us_market_open_now": is_us_stock_market_hours_lisbon(),
             },
             "metrics": {
                 "initial_capital_eur": init_cap,
+                "risk_tier": meta.get("risk_tier", "PADRAO"),
                 "equity_eur": equity_eur,
                 "cash_eur": cash_eur,
                 "invested_eur": invested_eur,
@@ -1826,6 +2306,8 @@ class AutonomousBotTraderService:
                 "max_drawdown_pct": round(max_dd_pct, 2),
                 "open_positions_count": open_cnt,
                 "max_positions": int(cfg["max_positions"]),
+                "open_units_count": open_units_cnt,
+                "max_total_units": max_total_units_cfg,
                 "closed_trades_count": len(history_rows),
                 "wins": len(wins),
                 "losses": len(losses),
@@ -1840,7 +2322,7 @@ class AutonomousBotTraderService:
         }
 
     def get_arena_dashboard(self) -> dict[str, Any]:
-        """Aggregates Leaderboard, 4 overlaid Equity Curves (from 500€ baseline), and chronological Arena Feed."""
+        """Aggregates Leaderboard (sorted by P&L %), 6 overlaid Equity Curves (% normalized & € absolute), and chronological Arena Feed."""
         dashboards = {bid: self.get_dashboard(bid) for bid in BOT_IDS}
 
         leaderboard: list[dict[str, Any]] = []
@@ -1859,6 +2341,8 @@ class AutonomousBotTraderService:
                     "short_label": meta["short_label"],
                     "color": meta["color"],
                     "emoji": meta["emoji"],
+                    "risk_tier": meta.get("risk_tier", "PADRAO"),
+                    "initial_capital_eur": m["initial_capital_eur"],
                     "enabled": bool(c["enabled"]),
                     "equity_eur": m["equity_eur"],
                     "cash_eur": m["cash_eur"],
@@ -1870,6 +2354,8 @@ class AutonomousBotTraderService:
                     "max_drawdown_pct": m["max_drawdown_pct"],
                     "open_positions_count": m["open_positions_count"],
                     "max_positions": m["max_positions"],
+                    "open_units_count": m["open_units_count"],
+                    "max_total_units": m["max_total_units"],
                     "closed_trades_count": m["closed_trades_count"],
                     "wins": m["wins"],
                     "losses": m["losses"],
@@ -1883,34 +2369,38 @@ class AutonomousBotTraderService:
                     dmap[pt["label"]] = float(pt["equity"])
             per_bot_date_eq[bid] = dmap
 
-        # Sort Leaderboard by Equity DESC, then Win Rate DESC
-        leaderboard.sort(key=lambda x: (-x["equity_eur"], -x["total_pnl_pct"], x["bot_id"]))
+        # Fair ranking across 500€ vs 1.000€ capital bases: sort by P&L % DESC first!
+        leaderboard.sort(key=lambda x: (-x["total_pnl_pct"], -x["equity_eur"], x["bot_id"]))
         for idx, row in enumerate(leaderboard, start=1):
             row["rank"] = idx
 
-        # Build aligned multi-curve overlay starting from 500.00€ ("Início")
+        # Build aligned multi-curve overlay in BOTH normalized % Return (from 0.0%) and absolute € Equity
         sorted_dates = sorted(all_dates_set)
         labels = ["Início"] + sorted_dates
-        series: dict[str, list[float]] = {}
+        series_eur: dict[str, list[float]] = {}
+        series_pct: dict[str, list[float]] = {}
         for bid in BOT_IDS:
             init_cap = float(dashboards[bid]["metrics"]["initial_capital_eur"])
-            vals = [init_cap]
+            vals_eur = [init_cap]
+            vals_pct = [0.0]
             last_val = init_cap
             dmap = per_bot_date_eq[bid]
             for dt in sorted_dates:
                 if dt in dmap:
                     last_val = dmap[dt]
-                vals.append(round(last_val, 2))
-            series[bid] = vals
+                vals_eur.append(round(last_val, 2))
+                vals_pct.append(round(((last_val - init_cap) / max(init_cap, 0.01)) * 100.0, 2))
+            series_eur[bid] = vals_eur
+            series_pct[bid] = vals_pct
 
-        # Chronological Arena Feed (latest 15 non-rejection actions across all 4 bots)
+        # Chronological Arena Feed (latest 15 non-rejection actions across all 6 bots, including PYRAMID_ADD)
         with self.db.connect() as conn:
             feed_rows = [
                 dict(r)
                 for r in conn.execute(
                     """
                     SELECT * FROM bot_decision_log
-                    WHERE decision IN ('EXECUTED_BUY', 'PARTIAL_2R', 'HOLD_8W_RULE', 'EXECUTED_SELL', 'SYSTEM')
+                    WHERE decision IN ('EXECUTED_BUY', 'PYRAMID_ADD', 'PARTIAL_2R', 'HOLD_8W_RULE', 'EXECUTED_SELL', 'SYSTEM')
                     ORDER BY created_at DESC LIMIT 15
                     """
                 ).fetchall()
@@ -1946,12 +2436,16 @@ class AutonomousBotTraderService:
             "leaderboard": leaderboard,
             "overlay_equity_curves": {
                 "labels": labels,
-                "series": series,
+                "series": series_eur,
+                "series_eur": series_eur,
+                "series_pct": series_pct,
                 "meta": {
                     bid: {
                         "label": BOT_META[bid]["short_label"],
                         "color": BOT_META[bid]["color"],
                         "emoji": BOT_META[bid]["emoji"],
+                        "initial_capital_eur": float(dashboards[bid]["metrics"]["initial_capital_eur"]),
+                        "risk_tier": BOT_META[bid].get("risk_tier", "PADRAO"),
                     }
                     for bid in BOT_IDS
                 },

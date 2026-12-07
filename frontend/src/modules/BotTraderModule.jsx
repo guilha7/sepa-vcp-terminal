@@ -31,21 +31,26 @@ import { EquityCurveChart } from '../components/EquityCurveChart'
 import { MultiEquityCurveChart } from '../components/MultiEquityCurveChart'
 
 const ARENA_TABS = [
-  { id: 'arena', label: '🏆 Arena (Comparativo)', short: 'Arena', color: '#38bdf8' },
-  { id: 'minervini', label: 'Minervini SEPA', short: 'Minervini', color: '#10b981' },
-  { id: 'qullamaggie', label: 'Qullamaggie', short: 'Qullamaggie', color: '#06b6d4' },
-  { id: 'institucional', label: 'Institucional', short: 'Institucional', color: '#a855f7' },
-  { id: 'weinstein_squeeze', label: 'Weinstein & Squeeze', short: 'Weinstein', color: '#f59e0b' },
+  { id: 'arena', label: '🏆 Arena (6 Bots)', short: 'Arena', color: '#38bdf8' },
+  { id: 'minervini', label: 'Minervini SEPA', short: 'Minervini', color: '#10b981', capLabel: '500€' },
+  { id: 'qullamaggie', label: 'Qullamaggie', short: 'Qullamaggie', color: '#06b6d4', capLabel: '500€' },
+  { id: 'institucional', label: 'Institucional', short: 'Institucional', color: '#a855f7', capLabel: '500€' },
+  { id: 'weinstein_squeeze', label: 'Weinstein & Squeeze', short: 'Weinstein', color: '#f59e0b', capLabel: '500€' },
+  { id: 'connors_rsi2', label: 'Connors RSI(2)', short: 'Connors', color: '#f43f5e', capLabel: '1.000€', highRisk: true },
+  { id: 'turtle_pyramid', label: 'Turtle Piramidação', short: 'Turtle', color: '#14b8a6', capLabel: '1.000€', highRisk: true },
 ]
 
 const TRAILING_LABELS = {
   EMA10: 'EMA 10',
+  SMA5: 'SMA 5',
   SMA10: 'SMA 10',
   SMA20: 'SMA 20',
   EMA10_2D: '2× EMA 10',
   SMA50: 'SMA 50',
   SMA150: 'SMA 150',
   AVWAP: 'AVWAP',
+  DONCHIAN10: 'Donchian 10d',
+  DONCHIAN20: 'Donchian 20d',
 }
 
 const EXIT_BADGE_MAP = {
@@ -60,11 +65,15 @@ const EXIT_BADGE_MAP = {
   TRAILING_SMA150: { label: 'Trailing SMA 150', cls: 'bg-amber-500/15 text-amber-200 border-amber-400/35' },
   TRAILING_AVWAP: { label: 'Trailing AVWAP', cls: 'bg-amber-500/15 text-amber-200 border-amber-400/35' },
   TRAILING_STAGE3_4: { label: 'Stage 3/4 Weinstein', cls: 'bg-rose-500/15 text-rose-200 border-rose-400/35' },
+  CONNORS_SMA5_EXIT: { label: 'Fecho > SMA 5', cls: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/40' },
+  CONNORS_TIME_STOP: { label: 'Time Stop Connors', cls: 'bg-amber-500/15 text-amber-200 border-amber-400/40' },
+  TURTLE_DONCHIAN_EXIT: { label: 'Canal Donchian', cls: 'bg-teal-500/20 text-teal-200 border-teal-400/45' },
   MANUAL_CLOSE: { label: 'Fecho Manual', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
 }
 
 const DECISION_BADGE_MAP = {
   EXECUTED_BUY: { label: 'COMPRA', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35' },
+  PYRAMID_ADD: { label: '🐢 PIRAMIDAÇÃO', cls: 'bg-teal-500/20 text-teal-200 border-teal-400/45' },
   PARTIAL_2R: { label: 'PARCIAL', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35' },
   HOLD_8W_RULE: { label: '8-WEEK HOLD', cls: 'bg-amber-500/20 text-amber-200 border-amber-400/45' },
   EXECUTED_SELL: { label: 'FECHO', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/35' },
@@ -80,6 +89,9 @@ const SETUP_BADGE_MAP = {
   '3WT': 'bg-fuchsia-500/15 text-fuchsia-200 border-fuchsia-400/40',
   SQUEEZE_FIRE: 'bg-amber-500/20 text-amber-200 border-amber-400/45',
   STAGE_1_2: 'bg-orange-500/15 text-orange-200 border-orange-400/40',
+  RSI2_PANIC: 'bg-rose-500/20 text-rose-200 border-rose-400/45',
+  DONCHIAN_20: 'bg-teal-500/20 text-teal-200 border-teal-400/45',
+  DONCHIAN_55: 'bg-emerald-500/20 text-emerald-200 border-emerald-400/45',
 }
 
 function formatDurationPt(hours) {
@@ -91,13 +103,95 @@ function formatDurationPt(hours) {
   return rem > 0 ? `${d}d ${rem}h` : `${d}d`
 }
 
-function StopTargetBar({ position, trailingMode }) {
+function StopTargetBar({ position, trailingMode, botId }) {
+  const bid = botId || position.bot_id || 'minervini'
   const stop = Number(position.current_stop_price || 0)
   const entry = Number(position.entry_price || 0)
   const current = Number(position.current_price || 0)
   const target = Number(position.target_2r_price || 0)
   const partialTaken = Boolean(position.partial_2r_taken)
   const hold8w = Boolean(position.hold_8w_rule_active)
+  const snap = position.entry_snapshot || {}
+
+  // Specialized Turtle Trading + Pyramiding View
+  if (bid === 'turtle_pyramid') {
+    const units = Number(position.pyramid_units || 1)
+    const maxUnits = Number(position.max_pyramid_units || 4)
+    const atrN = Number(position.entry_atr || snap.entry_atr_n || 0)
+    const lastAdd = Number(position.last_add_price || entry)
+    const nextAddPx = atrN > 0 ? lastAdd + 0.5 * atrN : 0
+    const donchianDays = Number(position.donchian_system || 1) === 2 ? 20 : 10
+    const exitLevel = position.trailing_ma_value || snap.exit_channel_level
+
+    return (
+      <div className="min-w-[235px] space-y-1.5 font-mono text-[10px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-rose-300" title="Stop Conjunto 2N">
+            Stop 2N: {formatPrice(stop)}
+          </span>
+          <span className="text-teal-300 font-semibold">
+            {units < maxUnits && nextAddPx > 0
+              ? `Próx +0.5N: ${formatPrice(nextAddPx)}`
+              : `Pirâmide ${units}/${maxUnits} ✓`}
+          </span>
+        </div>
+        {/* 4-Unit Pyramid Step Bar */}
+        <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${Math.max(maxUnits, 1)}, minmax(0, 1fr))` }}>
+          {Array.from({ length: maxUnits }).map((_, i) => (
+            <div
+              key={i}
+              className={`h-2 rounded-full border ${
+                i < units
+                  ? 'bg-gradient-to-r from-teal-500 to-emerald-400 border-teal-300/60'
+                  : 'bg-slate-800/90 border-terminal-border'
+              }`}
+              title={`Unidade ${i + 1}/${maxUnits}`}
+            />
+          ))}
+        </div>
+        <div className="flex items-center justify-between text-slate-400">
+          <span>N={atrN > 0 ? formatPrice(atrN) : '—'}</span>
+          <span className="text-cyan-300">
+            Donchian {donchianDays}d: {exitLevel ? formatPrice(exitLevel) : '—'}
+          </span>
+        </div>
+      </div>
+    )
+  }
+
+  // Specialized Connors RSI(2) Mean Reversion View
+  if (bid === 'connors_rsi2') {
+    const sma5Target = Number(position.trailing_ma_value || target || snap.sma5 || 0)
+    const distToSma5 = sma5Target > 0 ? ((sma5Target - current) / Math.max(current, 1e-6)) * 100 : 0
+    const noStop = stop <= 0
+
+    return (
+      <div className="min-w-[225px] space-y-1.5 font-mono text-[10px]">
+        <div className="flex items-center justify-between gap-2">
+          <span className={noStop ? 'text-amber-300' : 'text-rose-300'}>
+            {noStop ? 'Sem Stop (Puro)' : `Catástrofe: ${formatPrice(stop)}`}
+          </span>
+          <span className="text-emerald-300 font-semibold">
+            Alvo SMA 5: {sma5Target > 0 ? formatPrice(sma5Target) : '—'}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-slate-300 bg-slate-900/70 border border-terminal-border rounded-md px-2 py-1">
+          <span>
+            RSI(2) ent.: <strong className="text-rose-300">{snap.rsi2 ?? '—'}</strong>
+          </span>
+          <span className={distToSma5 <= 0 ? 'text-emerald-300 font-bold' : 'text-cyan-300'}>
+            {distToSma5 <= 0
+              ? `Acima SMA 5 (+${Math.abs(distToSma5).toFixed(1)}%)`
+              : `Faltam +${distToSma5.toFixed(1)}% p/ SMA 5`}
+          </span>
+        </div>
+        <div className="flex items-center justify-between text-slate-400">
+          <span>SMA 200: {snap.sma200 ? formatPrice(snap.sma200) : '—'}</span>
+          <span>Fecha 100% &gt; SMA 5</span>
+        </div>
+      </div>
+    )
+  }
 
   const low = Math.min(stop, entry)
   const high = Math.max(target, current * 1.02, entry * 1.05)
@@ -374,7 +468,98 @@ function SnapshotModal({ trade, onClose, onOpenXRay }) {
                   <span className="text-white font-semibold">{formatPrice(snap.avwap)}</span>
                 </div>
               )}
+
+              {/* Connors RSI(2)-specific */}
+              {snap.rsi2 !== undefined && snap.rsi2 !== null && (
+                <div>
+                  <span className="text-slate-400">RSI(2) Entrada: </span>
+                  <span className="text-rose-300 font-semibold">
+                    {Number(snap.rsi2).toFixed(2)} (&lt; {snap.rsi2_threshold ?? 10})
+                  </span>
+                </div>
+              )}
+              {snap.sma5 !== undefined && snap.sma5 !== null && (
+                <div>
+                  <span className="text-slate-400">SMA 5 Alvo: </span>
+                  <span className="text-emerald-300 font-semibold">
+                    {formatPrice(snap.sma5)} ({snap.dist_sma5_pct ?? 0}%)
+                  </span>
+                </div>
+              )}
+              {snap.sma200 !== undefined && snap.sma200 !== null && (
+                <div>
+                  <span className="text-slate-400">SMA 200: </span>
+                  <span className="text-white font-semibold">
+                    {formatPrice(snap.sma200)} (+{snap.dist_sma200_pct ?? 0}%)
+                  </span>
+                </div>
+              )}
+              {snap.vader_score !== undefined && (
+                <div>
+                  <span className="text-slate-400">VADER (Audit): </span>
+                  <span className="text-slate-200 font-semibold">
+                    {Number(snap.vader_score) >= 0 ? '+' : ''}{Number(snap.vader_score).toFixed(2)}
+                  </span>
+                </div>
+              )}
+
+              {/* Turtle Trading-specific */}
+              {snap.entry_atr_n !== undefined && snap.entry_atr_n !== null && (
+                <div>
+                  <span className="text-slate-400">N = ATR(20): </span>
+                  <span className="text-teal-200 font-semibold">
+                    {formatPrice(snap.entry_atr_n)} ({snap.atr_pct ?? '—'}%)
+                  </span>
+                </div>
+              )}
+              {snap.donchian_high_20 !== undefined && snap.donchian_high_20 !== null && (
+                <div>
+                  <span className="text-slate-400">Donchian High 20: </span>
+                  <span className="text-white font-semibold">{formatPrice(snap.donchian_high_20)}</span>
+                </div>
+              )}
+              {snap.donchian_low_10 !== undefined && snap.donchian_low_10 !== null && (
+                <div>
+                  <span className="text-slate-400">Donchian Low 10: </span>
+                  <span className="text-cyan-200 font-semibold">{formatPrice(snap.donchian_low_10)}</span>
+                </div>
+              )}
+              {snap.donchian_high_55 !== undefined && snap.donchian_high_55 !== null && (
+                <div>
+                  <span className="text-slate-400">Donchian High 55: </span>
+                  <span className="text-emerald-200 font-semibold">{formatPrice(snap.donchian_high_55)}</span>
+                </div>
+              )}
+              {Number(trade.pyramid_units || 0) > 1 && (
+                <div>
+                  <span className="text-slate-400">Unidades Pirâmide: </span>
+                  <span className="text-teal-300 font-bold">🐢 {trade.pyramid_units}/{snap.max_pyramid_units || 4}</span>
+                </div>
+              )}
             </div>
+
+            {Array.isArray(snap.pyramid_history) && snap.pyramid_history.length > 0 && (
+              <div className="pt-2 border-t border-terminal-border/60 space-y-1.5">
+                <div className="text-[10px] uppercase font-mono text-teal-300">
+                  Histórico de Piramidação Turtle ({snap.pyramid_history.length} unidade(s))
+                </div>
+                <div className="space-y-1 font-mono text-[10px]">
+                  {snap.pyramid_history.map((ph, idx) => (
+                    <div
+                      key={idx}
+                      className="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1 rounded-lg bg-slate-900/70 border border-terminal-border/60 text-slate-300"
+                    >
+                      <span className="text-teal-300 font-bold">Unidade {ph.unit}</span>
+                      <span>Preço: {formatPrice(ph.price)}</span>
+                      <span>+{Number(ph.allocated_eur || 0).toFixed(2)}€</span>
+                      <span>Médio: {formatPrice(ph.avg_entry_after || ph.price)}</span>
+                      <span className="text-rose-300">Stop 2N: {formatPrice(ph.stop_after)}</span>
+                      <span className="text-slate-500">{ph.at || ''}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {contractions.length > 0 && (
               <div className="text-[11px] font-mono text-slate-300 pt-1">
@@ -419,7 +604,7 @@ function SnapshotModal({ trade, onClose, onOpenXRay }) {
 }
 
 export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
-  const [activeBotTab, setActiveBotTab] = useState('arena') // arena | minervini | qullamaggie | institucional | weinstein_squeeze
+  const [activeBotTab, setActiveBotTab] = useState('arena') // arena | minervini | qullamaggie | institucional | weinstein_squeeze | connors_rsi2 | turtle_pyramid
   const [arena, setArena] = useState(null)
   const [dashboard, setDashboard] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -434,8 +619,18 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
   const [maxStopPct, setMaxStopPct] = useState('7.0')
   const [cooldownDays, setCooldownDays] = useState('5')
   const [minVcpScore, setMinVcpScore] = useState('65')
+  const [maxPositionsCfg, setMaxPositionsCfg] = useState('7')
   const [maxPerSector, setMaxPerSector] = useState('2')
   const [maxCryptoPos, setMaxCryptoPos] = useState('3')
+  // Connors RSI(2) specific
+  const [rsi2Threshold, setRsi2Threshold] = useState('10.0')
+  const [connorsPureNoStop, setConnorsPureNoStop] = useState(false)
+  const [maxHoldDays, setMaxHoldDays] = useState('0')
+  // Turtle Trading specific
+  const [riskPerUnitPct, setRiskPerUnitPct] = useState('2.0')
+  const [maxPyramidUnits, setMaxPyramidUnits] = useState('4')
+  const [maxTotalUnits, setMaxTotalUnits] = useState('12')
+  const [turtleSystemMode, setTurtleSystemMode] = useState('S1')
 
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false)
   const [closingPosId, setClosingPosId] = useState(null)
@@ -450,8 +645,16 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
     setMaxStopPct(String(cfg.max_stop_pct ?? 7.0))
     setCooldownDays(String(cfg.cooldown_days ?? 5))
     setMinVcpScore(String(cfg.min_vcp_score ?? 65))
+    setMaxPositionsCfg(String(cfg.max_positions ?? 7))
     setMaxPerSector(String(cfg.max_positions_per_sector ?? 2))
     setMaxCryptoPos(String(cfg.max_crypto_positions ?? 3))
+    setRsi2Threshold(String(cfg.rsi2_threshold ?? 10.0))
+    setConnorsPureNoStop(Boolean(cfg.connors_pure_no_stop))
+    setMaxHoldDays(String(cfg.max_hold_days ?? 0))
+    setRiskPerUnitPct(String(cfg.risk_per_unit_pct ?? 2.0))
+    setMaxPyramidUnits(String(cfg.max_pyramid_units ?? 4))
+    setMaxTotalUnits(String(cfg.max_total_units ?? 12))
+    setTurtleSystemMode(String(cfg.turtle_system_mode || 'S1'))
   }, [])
 
   const loadData = useCallback(
@@ -499,8 +702,8 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
       setFeedback({
         type: 'success',
         text: enabled
-          ? 'Todos os 4 Bots da Arena foram LIGADOS em modo autónomo (1 recolha partilhada → 4 cérebros).'
-          : 'Todos os 4 Bots da Arena foram PAUSADOS.',
+          ? 'Todos os 6 Bots da Arena foram LIGADOS em modo autónomo (1 recolha partilhada → 6 cérebros).'
+          : 'Todos os 6 Bots da Arena foram PAUSADOS.',
       })
     } catch (err) {
       setFeedback({ type: 'error', text: err.message })
@@ -522,7 +725,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
       const discN = res.result?.us_discovery_added || 0
       setFeedback({
         type: openedN > 0 ? 'success' : 'warning',
-        text: `Ciclo Arena (4 Bots em 1 recolha${discN > 0 ? `, +${discN} EUA ~7.000` : ''}, ${liveN} ao vivo): ${openedN} posição(ões) aberta(s), ${rejN} rejeição(ões).`,
+        text: `Ciclo Arena (6 Bots em 1 recolha${discN > 0 ? `, +${discN} EUA ~7.000` : ''}, ${liveN} ao vivo): ${openedN} posição(ões) aberta(s), ${rejN} rejeição(ões).`,
       })
     } catch (err) {
       setFeedback({ type: 'error', text: err.message })
@@ -584,19 +787,32 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
     setBusyAction('config')
     setFeedback(null)
     try {
-      const res = await api.updateBotConfig(
-        {
-          slippage_fee_pct: Number(slippagePct),
-          trailing_ma_mode: trailingMode,
-          partial_exit_pct: Number(partialExitPct),
-          max_stop_pct: Number(maxStopPct),
-          cooldown_days: Number(cooldownDays),
-          min_vcp_score: Number(minVcpScore),
-          max_positions_per_sector: Number(maxPerSector),
-          max_crypto_positions: Number(maxCryptoPos),
-        },
-        activeBotTab,
-      )
+      const payload = {
+        slippage_fee_pct: Number(slippagePct),
+        max_stop_pct: Number(maxStopPct),
+        cooldown_days: Number(cooldownDays),
+        max_positions: Number(maxPositionsCfg),
+        max_positions_per_sector: Number(maxPerSector),
+        max_crypto_positions: Number(maxCryptoPos),
+      }
+      if (activeBotTab === 'connors_rsi2') {
+        payload.rsi2_threshold = Number(rsi2Threshold)
+        payload.connors_pure_no_stop = Boolean(connorsPureNoStop)
+        payload.max_hold_days = Number(maxHoldDays)
+      } else if (activeBotTab === 'turtle_pyramid') {
+        payload.turtle_system_mode = turtleSystemMode
+        payload.risk_per_unit_pct = Number(riskPerUnitPct)
+        payload.max_pyramid_units = Number(maxPyramidUnits)
+        payload.max_total_units = Number(maxTotalUnits)
+      } else {
+        payload.trailing_ma_mode = trailingMode
+        payload.partial_exit_pct = Number(partialExitPct)
+        if (activeBotTab === 'minervini') {
+          payload.min_vcp_score = Number(minVcpScore)
+        }
+      }
+
+      const res = await api.updateBotConfig(payload, activeBotTab)
       setDashboard(res.dashboard)
       if (res.arena) setArena(res.arena)
       syncFormFromConfig(res.dashboard.config)
@@ -612,15 +828,16 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
     if (!isAdmin || activeBotTab === 'arena') return
     setBusyAction('reset')
     setFeedback(null)
+    const nativeCap = Number(dashboard?.meta?.initial_capital_eur || (activeBotTab === 'connors_rsi2' || activeBotTab === 'turtle_pyramid' ? 1000 : 500))
     try {
-      const res = await api.resetBotPortfolio(activeBotTab, 500.0)
+      const res = await api.resetBotPortfolio(activeBotTab, nativeCap)
       setDashboard(res.dashboard)
       if (res.arena) setArena(res.arena)
       syncFormFromConfig(res.dashboard.config)
       setResetConfirmOpen(false)
       setFeedback({
         type: 'success',
-        text: `Carteira de ${res.dashboard?.meta?.short_label || activeBotTab} reiniciada para 500,00€ (outros bots intactos).`,
+        text: `Carteira de ${res.dashboard?.meta?.short_label || activeBotTab} reiniciada para ${nativeCap.toFixed(2)}€ (outros 5 bots intactos).`,
       })
     } catch (err) {
       setFeedback({ type: 'error', text: err.message })
@@ -699,7 +916,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
   if (loading && !arena && !dashboard) {
     return (
       <div className="p-8 rounded-2xl border border-terminal-border bg-terminal-card text-center text-xs text-slate-400">
-        A carregar Arena Multi-Bot (4 Estratégias Autónomas)...
+        A carregar Arena Multi-Bot (6 Estratégias Autónomas)...
       </div>
     )
   }
@@ -715,10 +932,13 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
   const botEnabled = Boolean(cfg.enabled)
   const allowedTrailing = meta.allowed_trailing_modes || ['EMA10', 'SMA20']
   const maxStopCeiling = meta.max_stop_ceiling || 7.0
+  const nativeCapEur = Number(meta.initial_capital_eur || metrics.initial_capital_eur || 500)
+  const nativeCapFmt = nativeCapEur >= 1000 ? `${nativeCapEur.toLocaleString('pt-PT')}€` : `${nativeCapEur.toFixed(0)}€`
+  const isHighRiskBot = meta.risk_tier === 'ALTO_RISCO' || activeBotTab === 'connors_rsi2' || activeBotTab === 'turtle_pyramid'
 
   return (
     <div className="space-y-5">
-      {/* Top 5-Tab Arena Switcher */}
+      {/* Top 7-Tab Arena Switcher */}
       <nav className="flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl border border-terminal-border bg-terminal-card/90">
         {ARENA_TABS.map((t) => {
           const active = activeBotTab === t.id
@@ -728,7 +948,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
               key={t.id}
               type="button"
               onClick={() => setActiveBotTab(t.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition ${
                 active
                   ? 'bg-gradient-to-r from-cyan-500/20 to-emerald-500/15 border border-cyan-400/45 text-white shadow-sm'
                   : 'border border-transparent text-slate-400 hover:text-slate-100 hover:bg-terminal-hover/70'
@@ -736,11 +956,23 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
             >
               {t.id !== 'arena' && (
                 <span
-                  className={`w-2 h-2 rounded-full ${isRunning ? 'animate-pulse' : 'opacity-45'}`}
+                  className={`w-2 h-2 rounded-full shrink-0 ${isRunning ? 'animate-pulse' : 'opacity-45'}`}
                   style={{ backgroundColor: isRunning ? t.color : '#64748b' }}
                 />
               )}
               <span>{t.label}</span>
+              {t.capLabel && (
+                <span
+                  className={`text-[9px] font-mono px-1.5 py-0.2 rounded border ${
+                    t.highRisk
+                      ? 'bg-rose-500/15 border-rose-500/40 text-rose-200'
+                      : 'bg-slate-800/80 border-terminal-border text-slate-400'
+                  }`}
+                  title={t.highRisk ? 'Estratégia de Alto Risco (Capital Base 1.000€)' : 'Capital Base 500€'}
+                >
+                  {t.highRisk ? '1k€ · ALTO RISCO' : t.capLabel}
+                </span>
+              )}
             </button>
           )
         })}
@@ -751,7 +983,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
         <div className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
           <Lock className="w-4 h-4 shrink-0 text-amber-300" />
           <span>
-            Modo só-leitura (Visitante). Podes acompanhar os 4 bots da Arena em tempo real; desbloqueia o modo Admin em <strong>Definições</strong> para controlar os Bots.
+            Modo só-leitura (Visitante). Podes acompanhar os 6 bots da Arena em tempo real; desbloqueia o modo Admin em <strong>Definições</strong> para controlar os Bots.
           </span>
         </div>
       )}
@@ -774,7 +1006,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
       )}
 
       {/* ================================================================= */}
-      {/* TAB 1: ARENA COMPARATIVE VIEW (ALL 4 BOTS)                        */}
+      {/* TAB 1: ARENA COMPARATIVE VIEW (ALL 6 BOTS)                        */}
       {/* ================================================================= */}
       {activeBotTab === 'arena' && arena && (
         <div className="space-y-5">
@@ -788,13 +1020,13 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                   </div>
                   <div>
                     <h2 className="font-display text-lg font-bold text-white flex flex-wrap items-center gap-2">
-                      Arena Multi-Bot (4 Estratégias × 500€)
+                      Arena Multi-Bot (6 Estratégias · 4×500€ + 2×1.000€)
                       <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-cyan-500/15 text-cyan-200 border border-cyan-400/35">
-                        {arena.summary?.active_bots_count ?? 0} / 4 ATIVOS
+                        {arena.summary?.active_bots_count ?? 0} / {arena.summary?.total_bots_count ?? 6} ATIVOS
                       </span>
                     </h2>
                     <p className="text-xs text-slate-400">
-                      1 recolha partilhada (Watchlist + ~7.000 Ações EUA + Cripto) → 4 cérebros independentes em paralelo • Semáforo Macro desativado (alocação 1/7 fixa).
+                      1 recolha partilhada (Watchlist + ~7.000 Ações EUA + Cripto) → 6 cérebros independentes em paralelo • Semáforo Macro desativado • Inclui 2 estratégias de Alto Risco (1.000€).
                     </p>
                   </div>
                 </div>
@@ -853,12 +1085,12 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 transition disabled:opacity-50"
                 >
                   <Zap className={`w-3.5 h-3.5 ${busyAction === 'arena-cycle' ? 'animate-pulse' : ''}`} />
-                  {busyAction === 'arena-cycle' ? 'A correr 4 Bots...' : 'Executar Ciclo (4 Bots)'}
+                  {busyAction === 'arena-cycle' ? 'A correr 6 Bots...' : 'Executar Ciclo (6 Bots)'}
                 </button>
                 <button
                   onClick={handleSyncCloudBackup}
                   disabled={!isAdmin || Boolean(busyAction)}
-                  title="Guardar backup cloud dos 4 bots agora"
+                  title="Guardar backup cloud dos 6 bots agora"
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-400/35 text-indigo-200 transition disabled:opacity-50"
                 >
                   <Cloud className="w-3.5 h-3.5" />
@@ -876,14 +1108,14 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
             </div>
           </section>
 
-          {/* Overlaid 4-Strategy Equity Curve Chart */}
+          {/* Overlaid 6-Strategy Normalized Equity Curve Chart */}
           <section className="rounded-2xl border border-terminal-border bg-terminal-card p-5 space-y-3">
             <div>
               <h3 className="font-display text-sm font-bold text-white">
-                Curvas de Capital Sobrepostas (Evolução a partir dos 500,00 €)
+                Curvas Comparativas da Arena (Normalizadas em % Retorno · 6 Bots)
               </h3>
               <p className="text-[11px] text-slate-400">
-                Comparação direta em tempo real das 4 estratégias nas mesmas condições de mercado (0,15% slippage + gaps reais). Clica numa legenda para mostrar/ocultar.
+                Todas as 6 estratégias a partir de 0,0% no dia 1 para comparação justa entre contas de 500 € e 1.000 € (alterna entre <strong>% Retorno</strong> e <strong>€ Equity</strong> no topo direito).
               </p>
             </div>
             <MultiEquityCurveChart overlay={arena.overlay_equity_curves} />
@@ -891,16 +1123,17 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
 
           {/* Arena Leaderboard Table */}
           <section className="rounded-2xl border border-terminal-border bg-terminal-card p-5 space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-sm font-bold text-white">Classificação da Arena (Leaderboard)</h3>
                 <p className="text-[11px] text-slate-400">
-                  Ordenada por Equity Atual e P&L líquido (%). Cada estratégia gere a sua carteira isolada de 500 €.
+                  Ordenada por <strong>P&amp;L %</strong> (comparação justa entre contas base de 500 € e 1.000 € de alto risco).
                 </p>
               </div>
               <div className="text-[11px] font-mono text-slate-400">
                 Equity Combinada:{' '}
-                <strong className="text-white">{Number(arena.summary?.total_equity_eur ?? 2000).toFixed(2)}€</strong>
+                <strong className="text-white">{Number(arena.summary?.total_equity_eur ?? 4000).toFixed(2)}€</strong>
+                <span className="text-slate-500"> / Base {Number(arena.summary?.total_initial_eur ?? 4000).toFixed(0)}€</span>
               </div>
             </div>
 
@@ -910,9 +1143,10 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                   <tr className="border-b border-terminal-border text-[10px] font-mono uppercase text-slate-400">
                     <th className="py-2.5 pr-3">Pos.</th>
                     <th className="py-2.5 px-3">Estratégia</th>
+                    <th className="py-2.5 px-3">Capital Base</th>
                     <th className="py-2.5 px-3">Estado</th>
                     <th className="py-2.5 px-3">Equity Atual</th>
-                    <th className="py-2.5 px-3">P&L (€ / %)</th>
+                    <th className="py-2.5 px-3">P&L (% / €)</th>
                     <th className="py-2.5 px-3">Win Rate</th>
                     <th className="py-2.5 px-3">Profit Factor</th>
                     <th className="py-2.5 px-3">DD Máx</th>
@@ -924,8 +1158,11 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                 <tbody className="divide-y divide-terminal-border/60">
                   {(arena.leaderboard || []).map((row) => {
                     const pnl = Number(row.total_pnl_eur || 0)
-                    const isWin = pnl >= 0
-                    const rankMedal = row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : '#4'
+                    const pnlPct = Number(row.total_pnl_pct || 0)
+                    const isWin = pnlPct >= 0
+                    const rankMedal = row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : `#${row.rank}`
+                    const isHighRisk = row.risk_tier === 'ALTO_RISCO' || Number(row.initial_capital_eur || 500) >= 1000
+                    const capBase = Number(row.initial_capital_eur || 500)
                     return (
                       <tr key={row.bot_id} className="hover:bg-terminal-hover/40 transition">
                         <td className="py-3 pr-3 font-mono font-bold text-sm text-white">{rankMedal}</td>
@@ -936,12 +1173,22 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                               style={{ backgroundColor: row.color }}
                             />
                             <div>
-                              <div className="font-semibold text-white">{row.label}</div>
+                              <div className="font-semibold text-white flex flex-wrap items-center gap-1.5">
+                                <span>{row.label}</span>
+                                {isHighRisk && (
+                                  <span className="px-1.5 py-0.2 rounded bg-rose-500/15 border border-rose-500/40 text-[9px] font-mono font-bold text-rose-200">
+                                    ALTO RISCO
+                                  </span>
+                                )}
+                              </div>
                               <div className="text-[10px] font-mono text-slate-500">
                                 Saldo livre: {Number(row.cash_eur).toFixed(2)}€
                               </div>
                             </div>
                           </div>
+                        </td>
+                        <td className="py-3 px-3 font-mono text-slate-300 whitespace-nowrap">
+                          {capBase >= 1000 ? '1.000€' : `${capBase.toFixed(0)}€`}
                         </td>
                         <td className="py-3 px-3">
                           <button
@@ -962,9 +1209,11 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                           {Number(row.equity_eur).toFixed(2)}€
                         </td>
                         <td className={`py-3 px-3 font-mono font-bold ${isWin ? 'text-emerald-300' : 'text-rose-300'}`}>
-                          {isWin ? '+' : ''}
-                          {pnl.toFixed(2)}€{' '}
-                          <span className="text-[10px] font-normal">({formatPct(row.total_pnl_pct)})</span>
+                          {formatPct(pnlPct)}{' '}
+                          <span className="text-[10px] font-normal">
+                            ({pnl >= 0 ? '+' : ''}
+                            {pnl.toFixed(2)}€)
+                          </span>
                         </td>
                         <td className="py-3 px-3 font-mono text-slate-200">
                           {Number(row.win_rate_pct).toFixed(1)}%
@@ -975,8 +1224,13 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                         <td className="py-3 px-3 font-mono text-rose-300">
                           -{Number(row.max_drawdown_pct).toFixed(2)}%
                         </td>
-                        <td className="py-3 px-3 font-mono text-amber-200">
+                        <td className="py-3 px-3 font-mono text-amber-200 whitespace-nowrap">
                           {row.open_positions_count} / {row.max_positions}
+                          {row.bot_id === 'turtle_pyramid' && (
+                            <div className="text-[9px] text-teal-300">
+                              🐢 {row.open_units_count ?? 0}/{row.max_total_units ?? 12} un.
+                            </div>
+                          )}
                         </td>
                         <td className="py-3 px-3 font-mono text-slate-300">{row.closed_trades_count}</td>
                         <td className="py-3 pl-3 text-right">
@@ -997,15 +1251,15 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
             </div>
           </section>
 
-          {/* Chronological Recent Feed Across All 4 Bots */}
+          {/* Chronological Recent Feed Across All 6 Bots */}
           <section className="rounded-2xl border border-terminal-border bg-terminal-card p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-display text-sm font-bold text-white">Feed Recente da Arena (Últimas Ações dos 4 Bots)</h3>
-              <span className="text-[10px] font-mono text-slate-500">Execuções, Parciais, 8-Week Hold & Sistema</span>
+              <h3 className="font-display text-sm font-bold text-white">Feed Recente da Arena (Últimas Ações dos 6 Bots)</h3>
+              <span className="text-[10px] font-mono text-slate-500">Execuções, Piramidação, Parciais, 8-Week Hold &amp; Sistema</span>
             </div>
             {(arena.recent_feed || []).length === 0 ? (
               <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-terminal-border rounded-xl">
-                Sem execuções recentes na Arena. Clica em <strong>Ligar Todos</strong> ou <strong>Executar Ciclo (4 Bots)</strong> para começar.
+                Sem execuções recentes na Arena. Clica em <strong>Ligar Todos</strong> ou <strong>Executar Ciclo (6 Bots)</strong> para começar.
               </div>
             ) : (
               <div className="space-y-1.5 max-h-80 overflow-y-auto pr-1">
@@ -1065,7 +1319,12 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                   </div>
                   <div>
                     <h2 className="font-display text-lg font-bold text-white flex flex-wrap items-center gap-2.5">
-                      {meta.label || activeBotTab} (500€)
+                      {meta.label || activeBotTab} ({nativeCapFmt})
+                      {isHighRiskBot && (
+                        <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-rose-500/15 border border-rose-500/40 text-rose-200">
+                          ALTO RISCO
+                        </span>
+                      )}
                       <span
                         className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold border ${
                           botEnabled
@@ -1156,7 +1415,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                   className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/35 text-rose-200 transition disabled:opacity-50"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  Reiniciar (500€)
+                  Reiniciar ({nativeCapFmt})
                 </button>
 
                 <button
@@ -1190,31 +1449,158 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                     />
                   </div>
 
-                  <div className={allowedTrailing.length >= 3 ? 'col-span-2' : ''}>
-                    <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                      Trailing 2.ª Metade
-                    </label>
-                    <div
-                      className="grid gap-1 bg-terminal-panel p-1 rounded-lg border border-terminal-border"
-                      style={{ gridTemplateColumns: `repeat(${allowedTrailing.length}, minmax(0, 1fr))` }}
-                    >
-                      {allowedTrailing.map((m) => (
+                  {activeBotTab !== 'connors_rsi2' && activeBotTab !== 'turtle_pyramid' && (
+                    <div className={allowedTrailing.length >= 3 ? 'col-span-2' : ''}>
+                      <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                        Trailing 2.ª Metade
+                      </label>
+                      <div
+                        className="grid gap-1 bg-terminal-panel p-1 rounded-lg border border-terminal-border"
+                        style={{ gridTemplateColumns: `repeat(${allowedTrailing.length}, minmax(0, 1fr))` }}
+                      >
+                        {allowedTrailing.map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            disabled={!isAdmin}
+                            onClick={() => setTrailingMode(m)}
+                            className={`py-1 px-1.5 rounded text-[10px] font-mono font-semibold transition ${
+                              trailingMode === m
+                                ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/40'
+                                : 'text-slate-400 hover:text-slate-200'
+                            }`}
+                          >
+                            {TRAILING_LABELS[m] || m}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {activeBotTab === 'connors_rsi2' && (
+                    <>
+                      <div>
+                        <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                          Limite RSI(2) (2–15)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.5"
+                          min="2"
+                          max="15"
+                          value={rsi2Threshold}
+                          onChange={(e) => setRsi2Threshold(e.target.value)}
+                          disabled={!isAdmin}
+                          className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                          Time Stop (dias, 0=OFF)
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="60"
+                          value={maxHoldDays}
+                          onChange={(e) => setMaxHoldDays(e.target.value)}
+                          disabled={!isAdmin}
+                          className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                      <div className="col-span-2">
+                        <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                          Modo Connors Puro (Sem Stop-Loss)
+                        </label>
                         <button
-                          key={m}
                           type="button"
                           disabled={!isAdmin}
-                          onClick={() => setTrailingMode(m)}
-                          className={`py-1 px-1.5 rounded text-[10px] font-mono font-semibold transition ${
-                            trailingMode === m
-                              ? 'bg-cyan-500/25 text-cyan-200 border border-cyan-400/40'
-                              : 'text-slate-400 hover:text-slate-200'
+                          onClick={() => setConnorsPureNoStop((prev) => !prev)}
+                          className={`w-full px-3 py-1.5 rounded-lg border text-xs font-mono font-semibold transition ${
+                            connorsPureNoStop
+                              ? 'bg-rose-500/25 border-rose-400/55 text-rose-200'
+                              : 'bg-terminal-panel border-terminal-border text-slate-300 hover:border-slate-500'
                           }`}
                         >
-                          {TRAILING_LABELS[m] || m}
+                          {connorsPureNoStop ? '⚠️ ATIVO — Sem Stop-Loss (Puro)' : 'DESLIGADO — Com Stop Catástrofe'}
                         </button>
-                      ))}
-                    </div>
-                  </div>
+                      </div>
+                    </>
+                  )}
+
+                  {activeBotTab === 'turtle_pyramid' && (
+                    <>
+                      <div className="col-span-2">
+                        <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                          Sistema Turtle Donchian
+                        </label>
+                        <div className="grid grid-cols-3 gap-1 bg-terminal-panel p-1 rounded-lg border border-terminal-border">
+                          {[
+                            { id: 'S1', label: 'S1 (20d/10d)' },
+                            { id: 'S2', label: 'S2 (55d/20d)' },
+                            { id: 'S1_S2', label: 'S1 + S2' },
+                          ].map((opt) => (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={!isAdmin}
+                              onClick={() => setTurtleSystemMode(opt.id)}
+                              className={`py-1 px-1.5 rounded text-[10px] font-mono font-semibold transition ${
+                                turtleSystemMode === opt.id
+                                  ? 'bg-teal-500/25 text-teal-200 border border-teal-400/45'
+                                  : 'text-slate-400 hover:text-slate-200'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                          Risco/Unid. (%)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.25"
+                          min="0.5"
+                          max="5"
+                          value={riskPerUnitPct}
+                          onChange={(e) => setRiskPerUnitPct(e.target.value)}
+                          disabled={!isAdmin}
+                          className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                          Máx Un./Ativo
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="4"
+                          value={maxPyramidUnits}
+                          onChange={(e) => setMaxPyramidUnits(e.target.value)}
+                          disabled={!isAdmin}
+                          className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                          Máx Un. Carteira
+                        </label>
+                        <input
+                          type="number"
+                          min="2"
+                          max="24"
+                          value={maxTotalUnits}
+                          onChange={(e) => setMaxTotalUnits(e.target.value)}
+                          disabled={!isAdmin}
+                          className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                        />
+                      </div>
+                    </>
+                  )}
 
                   {activeBotTab === 'qullamaggie' && (
                     <div>
@@ -1243,17 +1629,19 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
 
                   <div>
                     <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
-                      Stop Máx (≤ {maxStopCeiling}%)
+                      {activeBotTab === 'connors_rsi2'
+                        ? 'Stop Catástrofe (5–25%)'
+                        : `Stop Máx (≤ ${maxStopCeiling}%)`}
                     </label>
                     <input
                       type="number"
                       step="0.5"
-                      min="2"
+                      min={activeBotTab === 'connors_rsi2' ? '5' : '2'}
                       max={maxStopCeiling}
                       value={maxStopPct}
                       onChange={(e) => setMaxStopPct(e.target.value)}
-                      disabled={!isAdmin}
-                      className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                      disabled={!isAdmin || (activeBotTab === 'connors_rsi2' && connorsPureNoStop)}
+                      className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400 disabled:opacity-45"
                     />
                   </div>
 
@@ -1417,13 +1805,28 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
             </div>
 
             <div className="rounded-xl border border-terminal-border bg-terminal-card p-3.5">
-              <div className="text-[10px] font-mono uppercase text-slate-400">Posições Abertas</div>
-              <div className="text-lg font-mono font-bold text-amber-200 mt-1">
-                {metrics.open_positions_count ?? 0} / {metrics.max_positions ?? 7}
+              <div className="text-[10px] font-mono uppercase text-slate-400">
+                {activeBotTab === 'turtle_pyramid' ? 'Unidades / Posições' : 'Posições Abertas'}
               </div>
-              <div className="text-[10px] text-slate-500 font-mono">
-                {tgStatus.telegram_configured ? 'Telegram: ON' : 'Telegram: OFF'}
-              </div>
+              {activeBotTab === 'turtle_pyramid' ? (
+                <>
+                  <div className="text-lg font-mono font-bold text-teal-300 mt-1">
+                    🐢 {metrics.open_units_count ?? 0} / {metrics.max_total_units ?? 12} un.
+                  </div>
+                  <div className="text-[10px] text-slate-400 font-mono">
+                    Ativos: {metrics.open_positions_count ?? 0}/{metrics.max_positions ?? 6} • {tgStatus.telegram_configured ? 'TG ON' : 'TG OFF'}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-lg font-mono font-bold text-amber-200 mt-1">
+                    {metrics.open_positions_count ?? 0} / {metrics.max_positions ?? 7}
+                  </div>
+                  <div className="text-[10px] text-slate-500 font-mono">
+                    {tgStatus.telegram_configured ? 'Telegram: ON' : 'Telegram: OFF'}
+                  </div>
+                </>
+              )}
             </div>
           </section>
 
@@ -1432,19 +1835,42 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className="font-display text-sm font-bold text-white">
-                  Curva de Capital — {meta.short_label || activeBotTab} (Conta 500€)
+                  Curva de Capital — {meta.short_label || activeBotTab} (Conta {nativeCapFmt})
                 </h3>
                 <p className="text-[11px] text-slate-400">
                   Evolução diária real com {cfg.slippage_fee_pct ?? 0.15}% de slippage/comissões por ordem e gaps de abertura.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono">
-                <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
-                  Alocação: 1/{metrics.max_positions ?? 7} (~14,2%)
-                </span>
-                <span className="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-200">
-                  Stop ≤ {cfg.max_stop_pct ?? 7}% • Trailing {TRAILING_LABELS[cfg.trailing_ma_mode] || cfg.trailing_ma_mode} • Máx {cfg.max_positions_per_sector ?? 2}/Setor • {cfg.max_crypto_positions ?? 3} Cripto
-                </span>
+                {activeBotTab === 'turtle_pyramid' ? (
+                  <>
+                    <span className="px-2 py-0.5 rounded bg-teal-500/15 border border-teal-500/35 text-teal-200">
+                      Sizing: {cfg.risk_per_unit_pct ?? 2}% Risco / 2N (Teto 15%/un.)
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-200">
+                      Sistema {cfg.turtle_system_mode || 'S1'} • Pirâmide +0.5N (até {cfg.max_pyramid_units ?? 4}/ativo • {cfg.max_total_units ?? 12} totais)
+                    </span>
+                  </>
+                ) : activeBotTab === 'connors_rsi2' ? (
+                  <>
+                    <span className="px-2 py-0.5 rounded bg-rose-500/15 border border-rose-500/35 text-rose-200">
+                      RSI(2) &lt; {cfg.rsi2_threshold ?? 10} • Preço &gt; SMA 200 • Fecha 100% &gt; SMA 5
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-200">
+                      {cfg.connors_pure_no_stop ? 'Modo Puro (Sem Stop)' : `Stop Catástrofe -${cfg.max_stop_pct ?? 12}%`}
+                      {Number(cfg.max_hold_days || 0) > 0 ? ` • Time Stop ${cfg.max_hold_days}d` : ''}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
+                      Alocação: 1/{metrics.max_positions ?? 7} (~{(100 / Math.max(metrics.max_positions ?? 7, 1)).toFixed(1)}%)
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-200">
+                      Stop ≤ {cfg.max_stop_pct ?? 7}% • Trailing {TRAILING_LABELS[cfg.trailing_ma_mode] || cfg.trailing_ma_mode} • Máx {cfg.max_positions_per_sector ?? 2}/Setor • {cfg.max_crypto_positions ?? 3} Cripto
+                    </span>
+                  </>
+                )}
               </div>
             </div>
             <EquityCurveChart points={equityCurve} />
@@ -1537,11 +1963,29 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                           </td>
 
                           <td className="py-3 px-3">
-                            <StopTargetBar position={pos} trailingMode={cfg.trailing_ma_mode} />
+                            <StopTargetBar position={pos} trailingMode={cfg.trailing_ma_mode} botId={activeBotTab} />
                           </td>
 
                           <td className="py-3 px-3">
-                            {Boolean(pos.hold_8w_rule_active) ? (
+                            {activeBotTab === 'turtle_pyramid' ? (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-500/20 border border-teal-400/45 text-teal-200 text-[10px] font-mono font-bold">
+                                  🐢 {pos.pyramid_units || 1}/{pos.max_pyramid_units || 4} UNIDADES
+                                </span>
+                                <div className="text-[10px] font-mono text-slate-400">
+                                  Sistema S{pos.donchian_system || 1} ({Number(pos.donchian_system || 1) === 2 ? '55d/20d' : '20d/10d'})
+                                </div>
+                              </div>
+                            ) : activeBotTab === 'connors_rsi2' ? (
+                              <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-rose-500/15 border border-rose-400/40 text-rose-200 text-[10px] font-mono font-bold">
+                                  🩸 RSI(2) {pos.entry_snapshot?.rsi2 ?? '—'}
+                                </span>
+                                <div className="text-[10px] font-mono text-slate-400">
+                                  {Number(pos.current_stop_price || 0) <= 0 ? 'Modo Puro (Sem Stop)' : 'Alvo Fecho > SMA 5'}
+                                </div>
+                              </div>
+                            ) : Boolean(pos.hold_8w_rule_active) ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/45 text-amber-200 text-[10px] font-mono font-bold">
                                 🏆 8-WEEK HOLD
                               </span>
@@ -1684,6 +2128,14 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                                   {stType}
                                 </span>
                                 {Boolean(tr.hold_8w_rule_active) && <span title="Regra 8 Semanas">🏆</span>}
+                                {Number(tr.pyramid_units || 1) > 1 && (
+                                  <span
+                                    className="px-1.5 py-0.2 rounded bg-teal-500/15 border border-teal-400/40 text-[9px] font-mono font-bold text-teal-200"
+                                    title={`Pirâmide Turtle com ${tr.pyramid_units} unidades`}
+                                  >
+                                    🐢 {tr.pyramid_units}u
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[10px] text-slate-500 font-mono">
                                 {tr.sector || 'Outro'} • Rank {Number(tr.priority_score || 0).toFixed(0)}
@@ -1835,10 +2287,10 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
               </div>
               <div>
                 <h3 className="font-display text-sm font-bold text-white">
-                  Reiniciar {meta.short_label || activeBotTab} para 500,00€?
+                  Reiniciar {meta.short_label || activeBotTab} para {nativeCapEur.toFixed(2)}€?
                 </h3>
                 <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                  Esta ação limpa apenas a carteira, posições, histórico e logs de <strong>{meta.label || activeBotTab}</strong>, repondo o saldo para <strong>500,00€</strong>. Os outros 3 bots da Arena permanecem intactos.
+                  Esta ação limpa apenas a carteira, posições, histórico e logs de <strong>{meta.label || activeBotTab}</strong>, repondo o saldo para <strong>{nativeCapEur.toFixed(2)}€</strong>. Os outros 5 bots da Arena permanecem intactos.
                 </p>
               </div>
             </div>
@@ -1854,7 +2306,7 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                 disabled={busyAction === 'reset'}
                 className="px-4 py-2 rounded-xl text-xs font-semibold bg-rose-500 hover:bg-rose-400 text-white transition disabled:opacity-50"
               >
-                {busyAction === 'reset' ? 'A reiniciar...' : 'Sim, Reiniciar 500€'}
+                {busyAction === 'reset' ? 'A reiniciar...' : `Sim, Reiniciar ${nativeCapFmt}`}
               </button>
             </div>
           </div>

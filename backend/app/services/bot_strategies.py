@@ -1,11 +1,13 @@
 """
-4-Bot Strategy Brains (1 Shared Fetch -> 4 Pure Strategy Evaluators):
-1. minervini         : Mark Minervini SEPA / VCP
-2. qullamaggie       : Kristjan Kullamägi Momentum (Episodic Pivot & High Tight Flag)
-3. institucional     : William O'Neil / CAN SLIM / Gil Morales (Pocket Pivot & 3 Weeks Tight)
-4. weinstein_squeeze : Stan Weinstein Stage 1->2 + Mansfield RS + Anchored VWAP + TTM Squeeze
+6-Bot Strategy Brains (1 Shared Fetch -> 6 Pure Strategy Evaluators):
+1. minervini         : Mark Minervini SEPA / VCP (500€)
+2. qullamaggie       : Kristjan Kullamägi Momentum — EP & HTF (500€)
+3. institucional     : William O'Neil / CAN SLIM / Gil Morales — Pocket Pivot & 3WT (500€)
+4. weinstein_squeeze : Stan Weinstein Stage 1->2 + Mansfield RS + Anchored VWAP + TTM Squeeze (500€)
+5. connors_rsi2      : Larry Connors RSI(2) Mean Reversion — Alto Risco (1.000€)
+6. turtle_pyramid    : Richard Dennis Turtle Trading com Piramidação — Alto Risco (1.000€)
 
-All 4 strategies reuse existing calculations from minervini_vcp.py, quant_signals.py,
+All 6 strategies reuse existing calculations from minervini_vcp.py, quant_signals.py,
 advanced_analytics.py, and trader_edge.py without duplicating core indicator logic.
 Macro traffic light gating/sizing is 100% DISABLED; `macro_regime` is stored ONLY in
 `entry_snapshot_json` for statistical audit.
@@ -37,7 +39,14 @@ from app.services.trader_edge import compute_dcr_and_volume_runrate
 
 LISBON_TZ = ZoneInfo("Europe/Lisbon")
 
-BOT_IDS: tuple[str, ...] = ("minervini", "qullamaggie", "institucional", "weinstein_squeeze")
+BOT_IDS: tuple[str, ...] = (
+    "minervini",
+    "qullamaggie",
+    "institucional",
+    "weinstein_squeeze",
+    "connors_rsi2",
+    "turtle_pyramid",
+)
 
 BOT_SPECS: dict[str, dict[str, Any]] = {
     "minervini": {
@@ -52,6 +61,8 @@ BOT_SPECS: dict[str, dict[str, Any]] = {
         "tg_prefix": "[MINERVINI]",
         "tg_badge": "🟢 [MINERVINI]",
         "tagline": "Stage 2 (8/8), contrações VCP, Stop Técnico Real ≤ 7%, Parcial 2R + EMA 10/SMA 20.",
+        "initial_capital_eur": 500.0,
+        "risk_tier": "PADRAO",
         "default_max_stop_pct": 7.0,
         "max_stop_cap": 7.0,
         "max_stop_ceiling": 7.0,
@@ -72,6 +83,8 @@ BOT_SPECS: dict[str, dict[str, Any]] = {
         "tg_prefix": "[QULLAMAGGIE]",
         "tg_badge": "⚡ [QULLAMAGGIE]",
         "tagline": "ADR% ≥ 4%, Episodic Pivots (gap ≥ 8% / vol ≥ 3x) & High Tight Flags, Stop LOD ≤ 1x ADR, Parcial 2R ou 4d ≥ 1.5R + SMA 10/20.",
+        "initial_capital_eur": 500.0,
+        "risk_tier": "PADRAO",
         "default_max_stop_pct": 7.5,
         "max_stop_cap": 8.0,
         "max_stop_ceiling": 8.0,
@@ -92,6 +105,8 @@ BOT_SPECS: dict[str, dict[str, Any]] = {
         "tg_prefix": "[INSTITUCIONAL]",
         "tg_badge": "🏛️ [INSTITUCIONAL]",
         "tagline": "Volume Rating A/B, Pocket Pivots & 3 Weeks Tight, Code 33 & Insiders, Regra 8 Semanas (+20% em 15d) + 2 Fechos < EMA 10 / SMA 50.",
+        "initial_capital_eur": 500.0,
+        "risk_tier": "PADRAO",
         "default_max_stop_pct": 7.0,
         "max_stop_cap": 8.0,
         "max_stop_ceiling": 8.0,
@@ -112,6 +127,8 @@ BOT_SPECS: dict[str, dict[str, Any]] = {
         "tg_prefix": "[WEINSTEIN]",
         "tg_badge": "🌀 [WEINSTEIN]",
         "tagline": "Stage 1→2 (SMA 150), Mansfield RS > 0, acima do AVWAP, TTM Squeeze Fire (≥ 4 barras) ou Breakout 2x Vol + Trailing SMA 50/150/AVWAP.",
+        "initial_capital_eur": 500.0,
+        "risk_tier": "PADRAO",
         "default_max_stop_pct": 7.0,
         "max_stop_cap": 8.0,
         "max_stop_ceiling": 8.0,
@@ -120,9 +137,51 @@ BOT_SPECS: dict[str, dict[str, Any]] = {
         "default_partial_pct": 50.0,
         "default_min_score": 55.0,
     },
+    "connors_rsi2": {
+        "bot_id": "connors_rsi2",
+        "name": "Connors RSI(2) Mean Reversion",
+        "label": "Connors RSI(2) Mean Reversion",
+        "short_name": "Connors RSI(2)",
+        "short_label": "Connors RSI(2)",
+        "color": "#f43f5e",
+        "accent": "rose",
+        "emoji": "🩸",
+        "tg_prefix": "[CONNORS RSI2]",
+        "tg_badge": "🩸 [CONNORS RSI2]",
+        "tagline": "Contra-tendência / Pânico: Preço > SMA 200, RSI(2) < 10 e Preço < SMA 5. Fecha 100% no fecho diário > SMA 5 (Stop catástrofe -12% ou Modo Puro).",
+        "initial_capital_eur": 1000.0,
+        "risk_tier": "ALTO_RISCO",
+        "default_max_stop_pct": 12.0,
+        "max_stop_cap": 25.0,
+        "max_stop_ceiling": 25.0,
+        "allowed_trailing_modes": ("SMA5",),
+        "default_trailing_mode": "SMA5",
+        "default_partial_pct": 100.0,
+        "default_min_score": 40.0,
+    },
+    "turtle_pyramid": {
+        "bot_id": "turtle_pyramid",
+        "name": "Turtle Trading (Piramidação)",
+        "label": "Turtle Trading (Piramidação)",
+        "short_name": "Turtle Piramidação",
+        "short_label": "Turtle Piramidação",
+        "color": "#14b8a6",
+        "accent": "teal",
+        "emoji": "🐢",
+        "tg_prefix": "[TURTLE]",
+        "tg_badge": "🐢 [TURTLE]",
+        "tagline": "Rompimento Donchian 20d/55d, sizing por N=ATR(20), Piramidação automática até 4 unidades (+0.5N) com stop conjunto (2N) e saída Donchian 10d/20d.",
+        "initial_capital_eur": 1000.0,
+        "risk_tier": "ALTO_RISCO",
+        "default_max_stop_pct": 20.0,
+        "max_stop_cap": 25.0,
+        "max_stop_ceiling": 25.0,
+        "allowed_trailing_modes": ("DONCHIAN10", "DONCHIAN20"),
+        "default_trailing_mode": "DONCHIAN10",
+        "default_partial_pct": 100.0,
+        "default_min_score": 40.0,
+    },
 }
-
-BOT_META = BOT_SPECS
 
 # Unified metadata view (exposes both name/label, short_name/short_label, tg_badge/emoji+tg_prefix, max_stop_cap/ceiling)
 BOT_META: dict[str, dict[str, Any]] = {}
@@ -1588,6 +1647,661 @@ def qualify_weinstein_squeeze(
     }
 
 
+# =====================================================================
+# SHARED IN-MEMORY INDICATORS FOR CONNORS RSI(2) & TURTLE (ZERO EXTRA API)
+# =====================================================================
+def compute_wilder_rsi(closes: pd.Series, period: int = 2) -> Optional[float]:
+    """Wilder's smoothed RSI(period) computed purely in memory."""
+    if closes is None or len(closes) < period + 2:
+        return None
+    s = closes.astype(float).dropna()
+    if len(s) < period + 2:
+        return None
+    delta = s.diff()
+    gain = delta.clip(lower=0.0)
+    loss = (-delta).clip(lower=0.0)
+    avg_gain = gain.ewm(alpha=1.0 / float(period), min_periods=period, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1.0 / float(period), min_periods=period, adjust=False).mean()
+    g = float(avg_gain.iloc[-1])
+    l = float(avg_loss.iloc[-1])
+    if pd.isna(g) or pd.isna(l):
+        return None
+    if l <= 1e-12 and g <= 1e-12:
+        return 50.0
+    if l <= 1e-12:
+        return 100.0
+    if g <= 1e-12:
+        return 0.0
+    rs = g / l
+    return round(100.0 - (100.0 / (1.0 + rs)), 2)
+
+
+def compute_connors_indicators(df: Optional[pd.DataFrame]) -> dict[str, Any]:
+    """Computes Wilder RSI(2), SMA 5, SMA 200, and 1d/2d/3d returns in memory."""
+    if df is None or df.empty or len(df) < 10:
+        return {}
+    closes = df["close"].astype(float)
+    last_close = float(closes.iloc[-1])
+    rsi2 = compute_wilder_rsi(closes, period=2)
+    sma5 = float(closes.rolling(5).mean().iloc[-1]) if len(closes) >= 5 else None
+    sma200 = float(closes.rolling(200).mean().iloc[-1]) if len(closes) >= 200 else None
+    if sma200 is not None and pd.isna(sma200):
+        sma200 = None
+
+    def _ret(lookback: int) -> float:
+        if len(closes) <= lookback:
+            return 0.0
+        base = float(closes.iloc[-1 - lookback])
+        return round(((last_close - base) / base) * 100.0, 2) if base > 0 else 0.0
+
+    dist_sma5_pct = round(((last_close - sma5) / sma5) * 100.0, 2) if (sma5 and sma5 > 0) else None
+    dist_sma200_pct = round(((last_close - sma200) / sma200) * 100.0, 2) if (sma200 and sma200 > 0) else None
+    return {
+        "last_close": last_close,
+        "rsi2": rsi2,
+        "sma5": round(sma5, 6) if sma5 is not None else None,
+        "sma200": round(sma200, 6) if sma200 is not None else None,
+        "ret_1d_pct": _ret(1),
+        "ret_2d_pct": _ret(2),
+        "ret_3d_pct": _ret(3),
+        "dist_sma5_pct": dist_sma5_pct,
+        "dist_sma200_pct": dist_sma200_pct,
+    }
+
+
+def compute_turtle_channels(df: Optional[pd.DataFrame]) -> dict[str, Any]:
+    """
+    Computes authentic Turtle indicators purely in memory:
+    - N = Wilder ATR(20)
+    - Donchian High 20 & 55 strictly EXCLUDING current bar (`iloc[:-1]`) so breakouts are never contaminated
+    - Donchian Low 10 & 20 strictly EXCLUDING current bar (`iloc[:-1]`) for exits
+    """
+    if df is None or df.empty or len(df) < 22:
+        return {}
+    closes = df["close"].astype(float)
+    highs = df["high"].astype(float)
+    lows = df["low"].astype(float)
+    last_close = float(closes.iloc[-1])
+
+    tr = pd.concat(
+        [
+            highs - lows,
+            (highs - closes.shift(1)).abs(),
+            (lows - closes.shift(1)).abs(),
+        ],
+        axis=1,
+    ).max(axis=1)
+    atr20_s = tr.ewm(alpha=1.0 / 20.0, min_periods=min(20, len(tr)), adjust=False).mean()
+    atr20 = float(atr20_s.iloc[-1]) if pd.notna(atr20_s.iloc[-1]) else 0.0
+    atr_pct = round((atr20 / last_close) * 100.0, 2) if (last_close > 0 and atr20 > 0) else 0.0
+
+    prior_highs = highs.iloc[:-1]
+    prior_lows = lows.iloc[:-1]
+    dh20 = float(prior_highs.iloc[-20:].max()) if len(prior_highs) >= 20 else None
+    dh55 = float(prior_highs.iloc[-55:].max()) if len(prior_highs) >= 55 else None
+    dl10 = float(prior_lows.iloc[-10:].min()) if len(prior_lows) >= 10 else None
+    dl20 = float(prior_lows.iloc[-20:].min()) if len(prior_lows) >= 20 else None
+
+    return {
+        "last_close": last_close,
+        "atr20": round(atr20, 6),
+        "atr_pct": atr_pct,
+        "donchian_high_20": round(dh20, 6) if dh20 is not None else None,
+        "donchian_high_55": round(dh55, 6) if dh55 is not None else None,
+        "donchian_low_10": round(dl10, 6) if dl10 is not None else None,
+        "donchian_low_20": round(dl20, 6) if dl20 is not None else None,
+    }
+
+
+# =====================================================================
+# BOT 5: LARRY CONNORS RSI(2) MEAN REVERSION (ALTO RISCO — 1.000€)
+# =====================================================================
+def compute_connors_priority_score(
+    rsi2: float,
+    rsi2_threshold: float,
+    dist_below_sma5_pct: float,
+    above_sma200_pct: float,
+    rs_rating: Optional[float],
+    liquidity_passed: bool = True,
+) -> tuple[float, dict[str, float]]:
+    # 45 pts: RSI(2) depth (<= 2 -> 45, 5 -> 33, 9.9 -> ~5)
+    cap = max(float(rsi2_threshold or 10.0), 10.0)
+    r = max(0.0, float(rsi2))
+    if r <= 2.0:
+        rsi_pts = 45.0
+    elif r <= 5.0:
+        rsi_pts = 45.0 - ((r - 2.0) / 3.0) * 12.0
+    else:
+        span = max(cap - 5.0, 1.0)
+        rsi_pts = max(0.0, 33.0 - ((r - 5.0) / span) * 28.0)
+
+    # 25 pts: Negative distance below SMA 5 (larger panic -> larger mean-reversion bounce)
+    sma5_pts = min(1.0, max(0.0, float(dist_below_sma5_pct)) / 10.0) * 25.0
+
+    # 15 pts: Safety margin above SMA 200 (sweet spot +5% to +35%)
+    a200 = float(above_sma200_pct)
+    if 5.0 <= a200 <= 35.0:
+        sma200_pts = 15.0
+    elif a200 < 5.0:
+        sma200_pts = max(3.0, 5.0 + (max(0.0, a200) / 5.0) * 10.0)
+    else:
+        sma200_pts = max(8.0, 15.0 - (a200 - 35.0) * 0.2)
+
+    # 15 pts: Relative Strength (10 pts) + Liquidity/Quality (5 pts)
+    rs_val = max(0.0, min(float(rs_rating if rs_rating is not None else 55.0), 99.0))
+    rs_liq_pts = (rs_val / 99.0) * 10.0 + (5.0 if liquidity_passed else 2.0)
+
+    total = round(min(100.0, max(0.0, rsi_pts + sma5_pts + sma200_pts + rs_liq_pts)), 2)
+    return total, {
+        "rsi2_depth_pts": round(rsi_pts, 2),
+        "sma5_dist_pts": round(sma5_pts, 2),
+        "sma200_margin_pts": round(sma200_pts, 2),
+        "rs_liquidity_pts": round(rs_liq_pts, 2),
+    }
+
+
+def qualify_connors_rsi2(
+    candidate: dict[str, Any],
+    cfg: dict[str, Any],
+    ohlcv_df: Optional[pd.DataFrame],
+    fund: Optional[dict[str, Any]],
+    news: Optional[dict[str, Any]],
+    us_sector_ranks: dict[str, int],
+    crypto_sector_ranks: dict[str, int],
+    macro_regime_audit: str = "",
+) -> dict[str, Any]:
+    ticker = str(candidate["ticker"]).upper()
+    asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
+    raw_price = float(candidate.get("price") or 0.0)
+    score = float(candidate.get("score") or 0.0)
+    tt = candidate.get("trend_template") or {}
+    liq_ok = bool((candidate.get("liquidity") or {}).get("passed", True))
+
+    if raw_price <= 0 or ohlcv_df is None or len(ohlcv_df) < 10:
+        return {"status": "skipped", "ticker": ticker, "reason": "Histórico OHLCV insuficiente para Connors RSI(2)."}
+    if not liq_ok:
+        return {"status": "skipped", "ticker": ticker, "reason": "Liquidez insuficiente."}
+
+    ind = compute_connors_indicators(ohlcv_df)
+    rsi2 = ind.get("rsi2")
+    sma5 = ind.get("sma5")
+    sma200 = ind.get("sma200")
+    if sma200 is None:
+        tt_sma200 = (tt.get("metrics") or {}).get("sma200")
+        if tt_sma200 is not None and float(tt_sma200) > 0:
+            sma200 = float(tt_sma200)
+
+    if rsi2 is None or sma5 is None or sma200 is None or sma200 <= 0:
+        return {"status": "skipped", "ticker": ticker, "reason": "Histórico insuficiente (< 200 sessões) para SMA 200 / RSI(2)."}
+
+    cfg_thresh = float(cfg.get("rsi2_threshold") if cfg.get("rsi2_threshold") is not None else 10.0)
+    eff_thresh = 8.0 if (asset_type == "crypto" and abs(cfg_thresh - 10.0) < 1e-9) else cfg_thresh
+
+    # 1. Mandatory Long-Term Uptrend Guard: Price > SMA 200
+    if raw_price <= sma200:
+        if rsi2 < eff_thresh:
+            return {
+                "status": "rejected",
+                "ticker": ticker,
+                "reason": f"Bloqueio Tendência Longa (Stage 4): Preço {_fmt_px(raw_price)} <= SMA 200 ({_fmt_px(sma200)}) com RSI(2)={rsi2:.1f}.",
+                "price": raw_price,
+                "pivot": sma5,
+                "risk_pct": None,
+                "score": score,
+            }
+        return {"status": "skipped", "ticker": ticker, "reason": "Preço abaixo da SMA 200."}
+
+    # 2. Extreme Oversold Trigger: RSI(2) < threshold
+    if rsi2 >= eff_thresh:
+        return {"status": "skipped", "ticker": ticker, "reason": f"RSI(2) não sobrevendido ({rsi2:.1f} >= {eff_thresh:.1f})."}
+
+    # 3. Below Short-Term MA: Price < SMA 5
+    if raw_price >= sma5:
+        return {
+            "status": "skipped",
+            "ticker": ticker,
+            "reason": f"Preço já acima da SMA 5 ({_fmt_px(raw_price)} >= {_fmt_px(sma5)}).",
+        }
+
+    # 4. Selling Pressure: negative day OR negative 2–3d cumulative return
+    ret_1d = float(ind.get("ret_1d_pct") or 0.0)
+    ret_2d = float(ind.get("ret_2d_pct") or 0.0)
+    ret_3d = float(ind.get("ret_3d_pct") or 0.0)
+    day_chg_cand = candidate.get("daily_change_pct")
+    if ret_1d == 0.0 and day_chg_cand is not None:
+        ret_1d = float(day_chg_cand)
+    if not (ret_1d < 0.0 or ret_2d < 0.0 or ret_3d < 0.0):
+        return {
+            "status": "rejected",
+            "ticker": ticker,
+            "reason": f"Sem pressão vendedora recente (1d {ret_1d:+.1f}%, 3d {ret_3d:+.1f}%).",
+            "price": raw_price,
+            "pivot": sma5,
+            "risk_pct": None,
+            "score": score,
+        }
+
+    # 5. Earnings Filter (Stocks ONLY — short 7-day window because trades last 2–5 days!)
+    if asset_type == "stock":
+        if fund is None:
+            fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
+        if fund:
+            d_earn = fund.get("days_to_earnings")
+            if d_earn is not None and 0 <= int(d_earn) <= 7:
+                return {
+                    "status": "rejected",
+                    "ticker": ticker,
+                    "reason": f"Bloqueio Earnings curto (≤7d): Earnings em {d_earn} dias ({fund.get('next_earnings_date')}).",
+                    "price": raw_price,
+                    "pivot": sma5,
+                    "risk_pct": None,
+                    "score": score,
+                }
+
+    # 6. News (VADER): NEVER block on negative sentiment — record ONLY for audit!
+    if news is None:
+        news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
+    _, avg_sent, _, sent = _is_strongly_negative_news(news)
+
+    slip = float(cfg["slippage_fee_pct"]) / 100.0
+    effective_entry = round(raw_price * (1.0 + slip), 6)
+
+    pure_no_stop = bool(cfg.get("connors_pure_no_stop"))
+    catastrophe_stop_pct = max(5.0, min(25.0, float(cfg.get("max_stop_pct") or 12.0)))
+    if pure_no_stop:
+        real_stop_price = 0.0
+        real_risk_pct = 0.0
+    else:
+        real_stop_price = round(effective_entry * (1.0 - catastrophe_stop_pct / 100.0), 6)
+        real_risk_pct = round(catastrophe_stop_pct, 2)
+
+    sector = resolve_asset_sector(ticker, asset_type, fundamentals=fund, candidate=candidate)
+    rank_map = crypto_sector_ranks if asset_type == "crypto" else us_sector_ranks
+    sector_rank = rank_map.get(sector.lower())
+    rs_rating = (tt.get("relative_strength") or {}).get("rs_rating")
+
+    dist_below_sma5_pct = round(((sma5 - raw_price) / sma5) * 100.0, 2)
+    above_sma200_pct = round(((raw_price - sma200) / sma200) * 100.0, 2)
+
+    priority_score, breakdown = compute_connors_priority_score(
+        rsi2=rsi2,
+        rsi2_threshold=eff_thresh,
+        dist_below_sma5_pct=dist_below_sma5_pct,
+        above_sma200_pct=above_sma200_pct,
+        rs_rating=rs_rating,
+        liquidity_passed=liq_ok,
+    )
+
+    stop_desc = "Modo Puro (Sem Stop-Loss)" if pure_no_stop else f"Stop catástrofe {_fmt_px(real_stop_price)} (-{real_risk_pct:.1f}%)"
+    entry_reason = (
+        f"Pânico RSI(2)={rsi2:.1f} (<{eff_thresh:.0f}), -{dist_below_sma5_pct:.1f}% abaixo SMA 5 ({_fmt_px(sma5)}) "
+        f"e +{above_sma200_pct:.1f}% acima SMA 200 ({_fmt_px(sma200)}). {stop_desc}. Ranking {priority_score:.1f}/100."
+    )
+
+    snapshot = {
+        "bot_id": "connors_rsi2",
+        "setup_type": "RSI2_PANIC",
+        "ticker": ticker,
+        "asset_type": asset_type,
+        "sector": sector,
+        "sector_rank": sector_rank,
+        "score": score,
+        "priority_score": priority_score,
+        "priority_breakdown": breakdown,
+        "rsi2": rsi2,
+        "rsi2_threshold": eff_thresh,
+        "sma5": round(sma5, 6),
+        "sma200": round(sma200, 6),
+        "dist_sma5_pct": round(-dist_below_sma5_pct, 2),
+        "dist_sma200_pct": above_sma200_pct,
+        "ret_1d_pct": ret_1d,
+        "ret_2d_pct": ret_2d,
+        "ret_3d_pct": ret_3d,
+        "connors_pure_no_stop": pure_no_stop,
+        "catastrophe_stop_pct": 0.0 if pure_no_stop else catastrophe_stop_pct,
+        "max_hold_days": int(cfg.get("max_hold_days") or 0),
+        "rs_rating": rs_rating,
+        "vader_score": round(avg_sent, 3),
+        "news_sentiment": sent,
+        "top_headlines": [it.get("title") for it in ((news or {}).get("items") or [])[:3]],
+        "macro_regime": macro_regime_audit,
+        "earnings_next_date": (fund or {}).get("next_earnings_date"),
+        "slippage_fee_pct": float(cfg["slippage_fee_pct"]),
+    }
+
+    return {
+        "status": "qualified",
+        "bot_id": "connors_rsi2",
+        "setup_type": "RSI2_PANIC",
+        "ticker": ticker,
+        "asset_type": asset_type,
+        "candidate": candidate,
+        "score": score,
+        "raw_price": raw_price,
+        "effective_entry": effective_entry,
+        "pivot": round(sma5, 6),
+        "dist_pct": round(-dist_below_sma5_pct, 2),
+        "proj_vol_val": 1.0,
+        "real_stop_price": real_stop_price,
+        "real_risk_pct": real_risk_pct,
+        "target_2r_mult": 1.0,
+        "target_override": round(sma5, 6),
+        "sector": sector,
+        "sector_rank": sector_rank,
+        "priority_score": priority_score,
+        "priority_breakdown": breakdown,
+        "entry_reason": entry_reason,
+        "snapshot": snapshot,
+        "macro_regime_audit": macro_regime_audit,
+    }
+
+
+# =====================================================================
+# BOT 6: TURTLE TRADING COM PIRAMIDAÇÃO (ALTO RISCO — 1.000€)
+# =====================================================================
+def compute_turtle_priority_score(
+    projected_vol_ratio: float,
+    broke_55d: bool,
+    rs_rating: Optional[float],
+    ret_3m_pct: float,
+    atr_pct: float,
+    asset_type: str,
+    sector_rank: Optional[int],
+    dist_breakout_pct: float,
+) -> tuple[float, dict[str, float]]:
+    # 30 pts: Breakout strength & volume (+bonus if also broke 55d high)
+    vol_part = min(22.0, (max(0.0, float(projected_vol_ratio or 0.0)) / 3.0) * 22.0)
+    b55_bonus = 8.0 if broke_55d else (3.5 if projected_vol_ratio >= 1.5 else 0.0)
+    breakout_vol_pts = min(30.0, vol_part + b55_bonus)
+
+    # 25 pts: RS Rating (15) + 3M Momentum (10)
+    rs_val = max(0.0, min(float(rs_rating if rs_rating is not None else 60.0), 99.0))
+    rs_mom_pts = (rs_val / 99.0) * 15.0 + min(1.0, max(0.0, float(ret_3m_pct)) / 50.0) * 10.0
+
+    # 20 pts: ATR% Volatility efficiency (sweet spot: 1.5%..5.5% stocks, 2.5%..8.0% crypto)
+    lo_ideal, hi_ideal = (2.5, 8.0) if asset_type == "crypto" else (1.5, 5.5)
+    ap = float(atr_pct or 0.0)
+    if lo_ideal <= ap <= hi_ideal:
+        vol_eff_pts = 20.0
+    elif ap < lo_ideal:
+        vol_eff_pts = max(6.0, (ap / max(lo_ideal, 0.5)) * 18.0)
+    else:
+        vol_eff_pts = max(8.0, 20.0 - (ap - hi_ideal) * 1.6)
+
+    # 15 pts: Sector Leader Top 3 (or crypto momentum leadership)
+    sec_pts = _sector_bonus(sector_rank, 15.0)
+    if asset_type == "crypto" and sec_pts == 0.0 and rs_val >= 65.0:
+        sec_pts = 8.0
+
+    # 10 pts: Breakout freshness (0%..4.0% above Donchian High)
+    fresh_pts = max(0.0, min(1.0, (4.0 - max(0.0, float(dist_breakout_pct))) / 4.0)) * 10.0
+
+    total = round(min(100.0, max(0.0, breakout_vol_pts + rs_mom_pts + vol_eff_pts + sec_pts + fresh_pts)), 2)
+    return total, {
+        "breakout_vol_pts": round(breakout_vol_pts, 2),
+        "rs_momentum_pts": round(rs_mom_pts, 2),
+        "atr_efficiency_pts": round(vol_eff_pts, 2),
+        "sector_pts": round(sec_pts, 2),
+        "freshness_pts": round(fresh_pts, 2),
+    }
+
+
+def qualify_turtle_pyramid(
+    candidate: dict[str, Any],
+    cfg: dict[str, Any],
+    ohlcv_df: Optional[pd.DataFrame],
+    fund: Optional[dict[str, Any]],
+    news: Optional[dict[str, Any]],
+    projected_vol_override: Optional[float],
+    us_sector_ranks: dict[str, int],
+    crypto_sector_ranks: dict[str, int],
+    macro_regime_audit: str = "",
+) -> dict[str, Any]:
+    ticker = str(candidate["ticker"]).upper()
+    asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
+    raw_price = float(candidate.get("price") or 0.0)
+    score = float(candidate.get("score") or 0.0)
+    tt = candidate.get("trend_template") or {}
+
+    if raw_price <= 0 or ohlcv_df is None or len(ohlcv_df) < 22:
+        return {"status": "skipped", "ticker": ticker, "reason": "Histórico OHLCV insuficiente para Turtle Trading."}
+    if not (candidate.get("liquidity") or {}).get("passed", True):
+        return {"status": "skipped", "ticker": ticker, "reason": "Liquidez insuficiente."}
+
+    tc = compute_turtle_channels(ohlcv_df)
+    atr20 = float(tc.get("atr20") or 0.0)
+    atr_pct = float(tc.get("atr_pct") or 0.0)
+    dh20 = tc.get("donchian_high_20")
+    dh55 = tc.get("donchian_high_55")
+    dl10 = tc.get("donchian_low_10")
+    dl20 = tc.get("donchian_low_20")
+
+    if atr20 <= 0:
+        return {"status": "skipped", "ticker": ticker, "reason": "ATR(20) inválido para dimensionamento Turtle."}
+
+    mode = str(cfg.get("turtle_system_mode") or "S1").strip().upper()
+    if mode not in ("S1", "S2", "S1_S2"):
+        mode = "S1"
+
+    dist_20 = round(((raw_price - dh20) / dh20) * 100.0, 2) if (dh20 and dh20 > 0) else -99.0
+    dist_55 = round(((raw_price - dh55) / dh55) * 100.0, 2) if (dh55 and dh55 > 0) else -99.0
+    broke_20 = bool(dh20 is not None and raw_price > dh20)
+    broke_55 = bool(dh55 is not None and raw_price > dh55)
+
+    donchian_system = 0
+    pivot = 0.0
+    dist_pct = -99.0
+
+    if mode == "S2":
+        if not broke_55:
+            return {"status": "skipped", "ticker": ticker, "reason": "Sem rompimento Donchian High 55d (Sistema 2)."}
+        if dist_55 > 4.0:
+            return {
+                "status": "rejected",
+                "ticker": ticker,
+                "reason": f"Rompimento Donchian 55d demasiado esticado (+{dist_55:.2f}% > +4.0%).",
+                "price": raw_price,
+                "pivot": dh55,
+                "risk_pct": None,
+                "score": score,
+            }
+        donchian_system = 2
+        pivot = float(dh55)
+        dist_pct = dist_55
+    elif mode == "S1_S2":
+        if broke_55 and 0.0 <= dist_55 <= 4.0:
+            donchian_system = 2
+            pivot = float(dh55)
+            dist_pct = dist_55
+        elif broke_20 and 0.0 <= dist_20 <= 4.0:
+            donchian_system = 1
+            pivot = float(dh20)
+            dist_pct = dist_20
+        elif (broke_55 and dist_55 > 4.0) or (broke_20 and dist_20 > 4.0):
+            over = dist_55 if broke_55 else dist_20
+            pv = dh55 if broke_55 else dh20
+            return {
+                "status": "rejected",
+                "ticker": ticker,
+                "reason": f"Rompimento Donchian demasiado esticado (+{over:.2f}% > +4.0%).",
+                "price": raw_price,
+                "pivot": pv,
+                "risk_pct": None,
+                "score": score,
+            }
+        else:
+            return {"status": "skipped", "ticker": ticker, "reason": "Sem rompimento Donchian 20d/55d ativo."}
+    else:
+        # Default S1 (20d breakout, 10d exit)
+        if not broke_20:
+            return {"status": "skipped", "ticker": ticker, "reason": "Sem rompimento Donchian High 20d (Sistema 1)."}
+        if dist_20 > 4.0:
+            return {
+                "status": "rejected",
+                "ticker": ticker,
+                "reason": f"Rompimento Donchian 20d demasiado esticado (+{dist_20:.2f}% > +4.0%).",
+                "price": raw_price,
+                "pivot": dh20,
+                "risk_pct": None,
+                "score": score,
+            }
+        donchian_system = 1
+        pivot = float(dh20)
+        dist_pct = dist_20
+
+    # Volatility Stop: 2.0 * N below effective entry
+    slip = float(cfg["slippage_fee_pct"]) / 100.0
+    effective_entry = round(raw_price * (1.0 + slip), 6)
+    real_stop_price = round(effective_entry - 2.0 * atr20, 6)
+    if real_stop_price <= 0 or real_stop_price >= effective_entry:
+        return {
+            "status": "rejected",
+            "ticker": ticker,
+            "reason": "Volatilidade ATR(20) extrema — stop 2N inválido.",
+            "price": raw_price,
+            "pivot": pivot,
+            "risk_pct": None,
+            "score": score,
+        }
+    real_risk_pct = round(((effective_entry - real_stop_price) / effective_entry) * 100.0, 2)
+    max_stop = float(cfg.get("max_stop_pct") or 20.0)
+    if real_risk_pct > max_stop:
+        return {
+            "status": "rejected",
+            "ticker": ticker,
+            "reason": f"Stop de volatilidade 2N superior ao limite de {max_stop:.0f}% ({real_risk_pct:.2f}%).",
+            "price": raw_price,
+            "pivot": pivot,
+            "risk_pct": real_risk_pct,
+            "score": score,
+        }
+
+    # Earnings filter (Stocks — 14 days on Unit 1)
+    if asset_type == "stock":
+        if fund is None:
+            fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
+        if fund and fund.get("earnings_within_14d"):
+            return {
+                "status": "rejected",
+                "ticker": ticker,
+                "reason": f"Bloqueio Anti-Armadilha: Earnings em {fund.get('days_to_earnings')} dias ({fund.get('next_earnings_date')}).",
+                "price": raw_price,
+                "pivot": pivot,
+                "risk_pct": real_risk_pct,
+                "score": score,
+            }
+
+    # News filter (block strongly negative VADER)
+    if news is None:
+        news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
+    bad_news, avg_sent, neg_cnt, sent = _is_strongly_negative_news(news)
+    if bad_news:
+        return {
+            "status": "rejected",
+            "ticker": ticker,
+            "reason": f"Sentimento de notícias fortemente negativo (VADER {avg_sent:+.2f}, {neg_cnt} negativas).",
+            "price": raw_price,
+            "pivot": pivot,
+            "risk_pct": real_risk_pct,
+            "score": score,
+        }
+
+    proj_vol_val, _ = _resolve_projected_volume(ticker, asset_type, ohlcv_df, candidate, projected_vol_override)
+    sector = resolve_asset_sector(ticker, asset_type, fundamentals=fund, candidate=candidate)
+    rank_map = crypto_sector_ranks if asset_type == "crypto" else us_sector_ranks
+    sector_rank = rank_map.get(sector.lower())
+    rs_rating = (tt.get("relative_strength") or {}).get("rs_rating")
+
+    closes = ohlcv_df["close"].astype(float)
+    c_63_ago = float(closes.iloc[-min(len(closes), 63)])
+    ret_3m_pct = round(((float(closes.iloc[-1]) - c_63_ago) / c_63_ago) * 100.0, 2) if c_63_ago > 0 else 0.0
+
+    priority_score, breakdown = compute_turtle_priority_score(
+        projected_vol_ratio=proj_vol_val,
+        broke_55d=broke_55,
+        rs_rating=rs_rating,
+        ret_3m_pct=ret_3m_pct,
+        atr_pct=atr_pct,
+        asset_type=asset_type,
+        sector_rank=sector_rank,
+        dist_breakout_pct=dist_pct,
+    )
+
+    setup_type = "DONCHIAN_55" if donchian_system == 2 else "DONCHIAN_20"
+    sys_label = "S2 (55d/20d)" if donchian_system == 2 else "S1 (20d/10d)"
+    max_pyr = max(1, min(4, int(cfg.get("max_pyramid_units") or 4)))
+    next_pyr_px = round(effective_entry + 0.5 * atr20, 6)
+    exit_ch = dl20 if donchian_system == 2 else dl10
+
+    entry_reason = (
+        f"Turtle {sys_label} — Rompimento Donchian acima de {_fmt_px(pivot)} (+{dist_pct:.2f}%), "
+        f"N=ATR(20)={_fmt_px(atr20)} ({atr_pct:.1f}%), Vol {proj_vol_val:.2f}x. "
+        f"Stop 2N em {_fmt_px(real_stop_price)} (-{real_risk_pct:.2f}%), Próxima unidade (+0.5N) em {_fmt_px(next_pyr_px)}."
+    )
+
+    snapshot = {
+        "bot_id": "turtle_pyramid",
+        "setup_type": setup_type,
+        "donchian_system": donchian_system,
+        "ticker": ticker,
+        "asset_type": asset_type,
+        "sector": sector,
+        "sector_rank": sector_rank,
+        "score": score,
+        "priority_score": priority_score,
+        "priority_breakdown": breakdown,
+        "donchian_high_20": dh20,
+        "donchian_high_55": dh55,
+        "donchian_low_10": dl10,
+        "donchian_low_20": dl20,
+        "broke_55d": broke_55,
+        "entry_atr_n": round(atr20, 6),
+        "atr_pct": atr_pct,
+        "next_pyramid_price": next_pyr_px,
+        "max_pyramid_units": max_pyr,
+        "risk_per_unit_pct": float(cfg.get("risk_per_unit_pct") or 2.0),
+        "projected_volume_ratio": proj_vol_val,
+        "rs_rating": rs_rating,
+        "ret_3m_pct": ret_3m_pct,
+        "pivot_price": pivot,
+        "exit_channel_level": exit_ch,
+        "macro_regime": macro_regime_audit,
+        "news_sentiment": sent,
+        "top_headlines": [it.get("title") for it in ((news or {}).get("items") or [])[:3]],
+        "earnings_next_date": (fund or {}).get("next_earnings_date"),
+        "slippage_fee_pct": float(cfg["slippage_fee_pct"]),
+    }
+
+    return {
+        "status": "qualified",
+        "bot_id": "turtle_pyramid",
+        "setup_type": setup_type,
+        "ticker": ticker,
+        "asset_type": asset_type,
+        "candidate": candidate,
+        "score": score,
+        "raw_price": raw_price,
+        "effective_entry": effective_entry,
+        "pivot": pivot,
+        "dist_pct": dist_pct,
+        "proj_vol_val": proj_vol_val,
+        "real_stop_price": real_stop_price,
+        "real_risk_pct": real_risk_pct,
+        "target_2r_mult": 2.0,
+        "target_override": round(effective_entry + 4.0 * atr20, 6),
+        "entry_atr": round(atr20, 6),
+        "max_pyramid_units": max_pyr,
+        "donchian_system": donchian_system,
+        "sector": sector,
+        "sector_rank": sector_rank,
+        "priority_score": priority_score,
+        "priority_breakdown": breakdown,
+        "entry_reason": entry_reason,
+        "snapshot": snapshot,
+        "macro_regime_audit": macro_regime_audit,
+    }
+
+
 def qualify_for_bot(
     bot_id: str,
     candidate: dict[str, Any],
@@ -1619,6 +2333,16 @@ def qualify_for_bot(
             candidate, cfg, ohlcv_df, fund, news, projected_vol_override,
             us_sector_ranks, crypto_sector_ranks, macro_regime_audit, institutional_override,
         )
+    if bid == "connors_rsi2":
+        return qualify_connors_rsi2(
+            candidate, cfg, ohlcv_df, fund, news,
+            us_sector_ranks, crypto_sector_ranks, macro_regime_audit,
+        )
+    if bid == "turtle_pyramid":
+        return qualify_turtle_pyramid(
+            candidate, cfg, ohlcv_df, fund, news, projected_vol_override,
+            us_sector_ranks, crypto_sector_ranks, macro_regime_audit,
+        )
     return qualify_weinstein_squeeze(
         candidate, cfg, ohlcv_df, benchmark_df, fund, news, projected_vol_override,
         us_sector_ranks, crypto_sector_ranks, macro_regime_audit,
@@ -1642,7 +2366,7 @@ def qualify_candidate_for_bot(
 ) -> dict[str, Any]:
     """
     Adapter bridging `bot_trader.py`'s lazy shared per-cycle caches (`get_fundamentals_fn`,
-    `get_news_fn`, `get_institutional_fn`) to the 4 pure strategy qualifiers in `bot_strategies.py`.
+    `get_news_fn`, `get_institutional_fn`) to the 6 pure strategy qualifiers in `bot_strategies.py`.
     Fetches external fundamentals/news/institutional data lazily ONLY for candidates that pass
     the fast price/volume/technical gates first!
     """
@@ -1673,6 +2397,38 @@ def qualify_candidate_for_bot(
             and 0.0 <= dist <= 3.0
             and projected_vol_val >= 1.5
         ):
+            if asset_type == "stock":
+                fund = get_fundamentals_fn(ticker)
+            news = get_news_fn(ticker, (fund or {}).get("name"))
+    elif bid == "connors_rsi2":
+        ind = compute_connors_indicators(ohlcv_df)
+        rsi2 = ind.get("rsi2")
+        sma5 = ind.get("sma5")
+        sma200 = ind.get("sma200") or ((candidate.get("trend_template") or {}).get("metrics") or {}).get("sma200")
+        cfg_thresh = float(cfg.get("rsi2_threshold") if cfg.get("rsi2_threshold") is not None else 10.0)
+        eff_thresh = 8.0 if (asset_type == "crypto" and abs(cfg_thresh - 10.0) < 1e-9) else cfg_thresh
+        if (
+            rsi2 is not None
+            and sma5 is not None
+            and sma200 is not None
+            and raw_price > float(sma200)
+            and rsi2 < eff_thresh
+            and raw_price < sma5
+            and (ind.get("ret_1d_pct", 0.0) < 0.0 or ind.get("ret_2d_pct", 0.0) < 0.0 or ind.get("ret_3d_pct", 0.0) < 0.0)
+        ):
+            if asset_type == "stock":
+                fund = get_fundamentals_fn(ticker)
+            news = get_news_fn(ticker, (fund or {}).get("name"))
+    elif bid == "turtle_pyramid":
+        tc = compute_turtle_channels(ohlcv_df)
+        dh20 = tc.get("donchian_high_20")
+        dh55 = tc.get("donchian_high_55")
+        mode = str(cfg.get("turtle_system_mode") or "S1").upper()
+        could_break = (
+            (mode in ("S1", "S1_S2") and dh20 is not None and raw_price > dh20 and raw_price <= dh20 * 1.04)
+            or (mode in ("S2", "S1_S2") and dh55 is not None and raw_price > dh55 and raw_price <= dh55 * 1.04)
+        )
+        if tc.get("atr20", 0.0) > 0 and could_break:
             if asset_type == "stock":
                 fund = get_fundamentals_fn(ticker)
             news = get_news_fn(ticker, (fund or {}).get("name"))

@@ -255,23 +255,28 @@ class GitHubCloudBackupService:
                     cnt += 1
                 restored_counts[tbl] = cnt
 
-            # Guarantee all 4 bot_config rows exist even if restoring a legacy single-bot snapshot
+            # Guarantee all 6 bot_config rows exist even if restoring a legacy 1-bot or 4-bot snapshot
             now_seed = time.time()
-            for bid, max_st, tr_ma, min_sc in (
-                ("minervini", 7.0, "EMA10", 65.0),
-                ("qullamaggie", 7.5, "SMA10", 50.0),
-                ("institucional", 7.0, "EMA10_2D", 55.0),
-                ("weinstein_squeeze", 7.0, "SMA50", 55.0),
+            for bid, cap, max_p, max_st, tr_ma, part_pct, min_sc, max_cr, max_pu, max_tu in (
+                ("minervini", 500.0, 7, 7.0, "EMA10", 50.0, 65.0, 3, 1, 7),
+                ("qullamaggie", 500.0, 7, 7.5, "SMA10", 50.0, 50.0, 3, 1, 7),
+                ("institucional", 500.0, 7, 7.0, "EMA10_2D", 50.0, 55.0, 3, 1, 7),
+                ("weinstein_squeeze", 500.0, 7, 7.0, "SMA50", 50.0, 55.0, 3, 1, 7),
+                ("connors_rsi2", 1000.0, 7, 12.0, "SMA5", 100.0, 40.0, 3, 1, 7),
+                ("turtle_pyramid", 1000.0, 6, 20.0, "DONCHIAN10", 100.0, 40.0, 4, 4, 12),
             ):
                 conn.execute(
                     """
                     INSERT OR IGNORE INTO bot_config (
                         bot_id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
                         slippage_fee_pct, trailing_ma_mode, partial_exit_pct, cooldown_days,
-                        min_vcp_score, max_positions_per_sector, max_crypto_positions, updated_at
-                    ) VALUES (?, 0, 500.0, 500.0, 7, ?, 0.15, ?, 50.0, 5, ?, 2, 3, ?)
+                        min_vcp_score, max_positions_per_sector, max_crypto_positions,
+                        rsi2_threshold, connors_pure_no_stop, max_hold_days,
+                        risk_per_unit_pct, max_pyramid_units, max_total_units, turtle_system_mode,
+                        updated_at
+                    ) VALUES (?, 0, ?, ?, ?, ?, 0.15, ?, ?, 5, ?, 2, ?, 10.0, 0, 0, 2.0, ?, ?, 'S1', ?)
                     """,
-                    (bid, max_st, tr_ma, min_sc, now_seed),
+                    (bid, cap, cap, max_p, max_st, tr_ma, part_pct, min_sc, max_cr, max_pu, max_tu, now_seed),
                 )
 
         return restored_counts

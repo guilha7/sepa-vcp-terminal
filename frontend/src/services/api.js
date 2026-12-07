@@ -237,7 +237,7 @@ export const api = {
     return request(`/paper/refresh${q}`, { method: 'POST' })
   },
 
-  // Autonomous Bot Trader — 4-Strategy Multi-Bot Arena (500€ isolated per bot)
+  // Autonomous Bot Trader — 6-Strategy Multi-Bot Arena (4×500€ + 2×1.000€ Alto Risco)
   getBotArena: () => request('/bot/arena'),
   getBotDashboard: (botId = 'minervini') =>
     request(`/bot/dashboard?bot_id=${encodeURIComponent(botId)}`),
@@ -256,10 +256,14 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ enabled: Boolean(enabled) }),
     }),
-  resetBotPortfolio: (botId = 'minervini', initial_capital_eur = 500.0) =>
+  resetBotPortfolio: (botId = 'minervini', initial_capital_eur = null) =>
     request('/bot/reset', {
       method: 'POST',
-      body: JSON.stringify({ bot_id: botId, initial_capital_eur }),
+      body: JSON.stringify(
+        initial_capital_eur === null || initial_capital_eur === undefined
+          ? { bot_id: botId }
+          : { bot_id: botId, initial_capital_eur },
+      ),
     }),
   runBotCycle: (botId = null, asset_type = null, ignore_market_hours = false) =>
     request('/bot/run-cycle', {

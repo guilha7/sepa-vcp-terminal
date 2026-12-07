@@ -620,7 +620,7 @@ def test_arena_api_and_cloud_backup_roundtrip_all_4_bots(tmp_path, monkeypatch):
     r_arena = client.get("/api/bot/arena")
     assert r_arena.status_code == 200
     body = r_arena.json()
-    assert len(body["leaderboard"]) == 4
+    assert len(body["leaderboard"]) == len(BOT_IDS)
     assert set(body["overlay_equity_curves"]["series"].keys()) == set(BOT_IDS)
 
     # Non-admin blocked from toggle-all

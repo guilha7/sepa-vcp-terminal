@@ -8,7 +8,7 @@ from app.services.bot_trader import bot_trader_service
 from app.services.cloud_backup import cloud_backup_service
 from app.services.notifications import notification_service
 
-router = APIRouter(prefix="/api/bot", tags=["Bot Trader Autónomo (Arena 4 Estratégias)"])
+router = APIRouter(prefix="/api/bot", tags=["Bot Trader Autónomo (Arena 6 Estratégias)"])
 
 
 class BotConfigUpdateRequest(BaseModel):
@@ -16,13 +16,22 @@ class BotConfigUpdateRequest(BaseModel):
     enabled: Optional[bool] = None
     slippage_fee_pct: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     trailing_ma_mode: Optional[str] = None
-    partial_exit_pct: Optional[float] = Field(default=None, ge=25.0, le=75.0)
-    max_stop_pct: Optional[float] = Field(default=None, ge=2.0, le=8.0)
+    partial_exit_pct: Optional[float] = Field(default=None, ge=25.0, le=100.0)
+    max_stop_pct: Optional[float] = Field(default=None, ge=2.0, le=25.0)
     cooldown_days: Optional[int] = Field(default=None, ge=0, le=30)
     min_vcp_score: Optional[float] = Field(default=None, ge=30.0, le=95.0)
     max_positions: Optional[int] = Field(default=None, ge=1, le=15)
     max_positions_per_sector: Optional[int] = Field(default=None, ge=1, le=7)
     max_crypto_positions: Optional[int] = Field(default=None, ge=1, le=7)
+    # Connors RSI(2) specific
+    rsi2_threshold: Optional[float] = Field(default=None, ge=2.0, le=15.0)
+    connors_pure_no_stop: Optional[bool] = None
+    max_hold_days: Optional[int] = Field(default=None, ge=0, le=60)
+    # Turtle Trading with Pyramiding specific
+    risk_per_unit_pct: Optional[float] = Field(default=None, ge=0.5, le=5.0)
+    max_pyramid_units: Optional[int] = Field(default=None, ge=1, le=4)
+    max_total_units: Optional[int] = Field(default=None, ge=2, le=24)
+    turtle_system_mode: Optional[str] = None
 
 
 class BotToggleRequest(BaseModel):
@@ -36,11 +45,11 @@ class BotToggleAllRequest(BaseModel):
 
 class BotResetRequest(BaseModel):
     bot_id: Optional[str] = None
-    initial_capital_eur: float = Field(default=500.0, ge=50.0, le=1_000_000.0)
+    initial_capital_eur: Optional[float] = Field(default=None, ge=50.0, le=1_000_000.0)
 
 
 class BotRunCycleRequest(BaseModel):
-    bot_id: Optional[str] = None  # None or 'all' => all 4 bots in 1 shared fetch
+    bot_id: Optional[str] = None  # None or 'all' => all 6 bots in 1 shared fetch
     asset_type: Optional[str] = None
     ignore_market_hours: bool = False
 
@@ -112,7 +121,7 @@ def toggle_all_bots(payload: BotToggleAllRequest):
 @router.post("/reset")
 def reset_bot_portfolio(payload: Optional[BotResetRequest] = None, bot_id: Optional[str] = Query(default=None)):
     bid = _resolve_bot_id(payload.bot_id if payload else None, bot_id)
-    cap = payload.initial_capital_eur if payload is not None else 500.0
+    cap = payload.initial_capital_eur if (payload is not None and payload.initial_capital_eur is not None) else None
     dash = bot_trader_service.reset_portfolio(initial_capital_eur=cap, bot_id=bid)
     return {
         "status": "ok",
@@ -238,7 +247,7 @@ def trigger_cloud_backup_sync():
         "dashboard": bot_trader_service.get_dashboard("minervini"),
         "arena": bot_trader_service.get_arena_dashboard(),
         "message": (
-            f"Backup cloud dos 4 bots guardado na branch '{cloud_backup_service.branch}' com sucesso!"
+            f"Backup cloud dos 6 bots guardado na branch '{cloud_backup_service.branch}' com sucesso!"
             if res.get("status") == "ok"
             else f"Falha no backup cloud: {res.get('error', 'erro desconhecido')}"
         ),
@@ -261,7 +270,7 @@ def trigger_cloud_backup_restore():
         "dashboard": bot_trader_service.get_dashboard("minervini"),
         "arena": bot_trader_service.get_arena_dashboard(),
         "message": (
-            "Estado dos 4 bots restaurado a partir do backup cloud com sucesso!"
+            "Estado dos 6 bots restaurado a partir do backup cloud com sucesso!"
             if res.get("restored")
             else (
                 "Nenhum backup cloud encontrado ainda na branch de backup."

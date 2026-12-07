@@ -267,21 +267,26 @@ class Database:
             # --- Safe idempotent Multi-Bot SQLite Migrations (preserves 100% of legacy 'minervini' data!) ---
             self._migrate_bot_tables_to_multi_bot(conn)
 
-            # Seed default bot_config rows for all 4 autonomous bots (500€ isolated portfolio each)
+            # Seed default bot_config rows for all 6 autonomous bots (4×500€ + 2×1.000€ High-Risk)
             now_seed = time.time()
             default_bots = [
-                ("minervini", 0, 500.0, 500.0, 7, 7.0, 0.15, "EMA10", 50.0, 5, 65.0, 2, 3, now_seed),
-                ("qullamaggie", 0, 500.0, 500.0, 7, 7.5, 0.15, "SMA10", 50.0, 5, 50.0, 2, 3, now_seed),
-                ("institucional", 0, 500.0, 500.0, 7, 7.0, 0.15, "EMA10_2D", 50.0, 5, 55.0, 2, 3, now_seed),
-                ("weinstein_squeeze", 0, 500.0, 500.0, 7, 7.0, 0.15, "SMA50", 50.0, 5, 55.0, 2, 3, now_seed),
+                ("minervini", 0, 500.0, 500.0, 7, 7.0, 0.15, "EMA10", 50.0, 5, 65.0, 2, 3, 10.0, 0, 0, 2.0, 1, 7, "S1", now_seed),
+                ("qullamaggie", 0, 500.0, 500.0, 7, 7.5, 0.15, "SMA10", 50.0, 5, 50.0, 2, 3, 10.0, 0, 0, 2.0, 1, 7, "S1", now_seed),
+                ("institucional", 0, 500.0, 500.0, 7, 7.0, 0.15, "EMA10_2D", 50.0, 5, 55.0, 2, 3, 10.0, 0, 0, 2.0, 1, 7, "S1", now_seed),
+                ("weinstein_squeeze", 0, 500.0, 500.0, 7, 7.0, 0.15, "SMA50", 50.0, 5, 55.0, 2, 3, 10.0, 0, 0, 2.0, 1, 7, "S1", now_seed),
+                ("connors_rsi2", 0, 1000.0, 1000.0, 7, 12.0, 0.15, "SMA5", 100.0, 5, 40.0, 2, 3, 10.0, 0, 0, 2.0, 1, 7, "S1", now_seed),
+                ("turtle_pyramid", 0, 1000.0, 1000.0, 6, 20.0, 0.15, "DONCHIAN10", 100.0, 5, 40.0, 2, 4, 10.0, 0, 0, 2.0, 4, 12, "S1", now_seed),
             ]
             conn.executemany(
                 """
                 INSERT OR IGNORE INTO bot_config (
                     bot_id, enabled, initial_capital_eur, cash_eur, max_positions, max_stop_pct,
                     slippage_fee_pct, trailing_ma_mode, partial_exit_pct, cooldown_days,
-                    min_vcp_score, max_positions_per_sector, max_crypto_positions, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    min_vcp_score, max_positions_per_sector, max_crypto_positions,
+                    rsi2_threshold, connors_pure_no_stop, max_hold_days,
+                    risk_per_unit_pct, max_pyramid_units, max_total_units, turtle_system_mode,
+                    updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 default_bots,
             )
@@ -400,15 +405,23 @@ class Database:
                         float(row.get("updated_at") or time.time()),
                     ),
                 )
-        else:
-            for col_name, col_def in [
-                ("allow_red_macro_test_mode", "INTEGER NOT NULL DEFAULT 0"),
-                ("max_positions_per_sector", "INTEGER NOT NULL DEFAULT 2"),
-                ("max_crypto_positions", "INTEGER NOT NULL DEFAULT 3"),
-                ("partial_exit_pct", "REAL NOT NULL DEFAULT 50.0"),
-            ]:
-                if col_name not in cfg_cols:
-                    conn.execute(f"ALTER TABLE bot_config ADD COLUMN {col_name} {col_def}")
+        # Ensure all incremental bot_config columns exist (handles both legacy rebuilds and 4->6 upgrades)
+        cfg_cols_now = {r["name"] for r in conn.execute("PRAGMA table_info(bot_config)").fetchall()}
+        for col_name, col_def in [
+            ("allow_red_macro_test_mode", "INTEGER NOT NULL DEFAULT 0"),
+            ("max_positions_per_sector", "INTEGER NOT NULL DEFAULT 2"),
+            ("max_crypto_positions", "INTEGER NOT NULL DEFAULT 3"),
+            ("partial_exit_pct", "REAL NOT NULL DEFAULT 50.0"),
+            ("rsi2_threshold", "REAL NOT NULL DEFAULT 10.0"),
+            ("connors_pure_no_stop", "INTEGER NOT NULL DEFAULT 0"),
+            ("max_hold_days", "INTEGER NOT NULL DEFAULT 0"),
+            ("risk_per_unit_pct", "REAL NOT NULL DEFAULT 2.0"),
+            ("max_pyramid_units", "INTEGER NOT NULL DEFAULT 4"),
+            ("max_total_units", "INTEGER NOT NULL DEFAULT 12"),
+            ("turtle_system_mode", "TEXT NOT NULL DEFAULT 'S1'"),
+        ]:
+            if col_name not in cfg_cols_now:
+                conn.execute(f"ALTER TABLE bot_config ADD COLUMN {col_name} {col_def}")
 
         # 2. bot_positions: rebuild if legacy `ticker UNIQUE` without `bot_id`
         pos_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bot_positions)").fetchall()}
@@ -474,17 +487,23 @@ class Database:
                     f"INSERT INTO bot_positions ({', '.join(cols)}) VALUES ({placeholders})",
                     [row[c] for c in cols],
                 )
-        else:
-            for col_name, col_def in [
-                ("setup_type", "TEXT NOT NULL DEFAULT 'VCP'"),
-                ("sector", "TEXT NOT NULL DEFAULT 'Outro'"),
-                ("priority_score", "REAL NOT NULL DEFAULT 0.0"),
-                ("hold_8w_rule_active", "INTEGER NOT NULL DEFAULT 0"),
-                ("consecutive_ma_closes_below", "INTEGER NOT NULL DEFAULT 0"),
-                ("last_trailing_check_date", "TEXT DEFAULT ''"),
-            ]:
-                if col_name not in pos_cols:
-                    conn.execute(f"ALTER TABLE bot_positions ADD COLUMN {col_name} {col_def}")
+        # Ensure all incremental bot_positions columns exist (incl. Turtle pyramiding)
+        pos_cols_now = {r["name"] for r in conn.execute("PRAGMA table_info(bot_positions)").fetchall()}
+        for col_name, col_def in [
+            ("setup_type", "TEXT NOT NULL DEFAULT 'VCP'"),
+            ("sector", "TEXT NOT NULL DEFAULT 'Outro'"),
+            ("priority_score", "REAL NOT NULL DEFAULT 0.0"),
+            ("hold_8w_rule_active", "INTEGER NOT NULL DEFAULT 0"),
+            ("consecutive_ma_closes_below", "INTEGER NOT NULL DEFAULT 0"),
+            ("last_trailing_check_date", "TEXT DEFAULT ''"),
+            ("pyramid_units", "INTEGER NOT NULL DEFAULT 1"),
+            ("max_pyramid_units", "INTEGER NOT NULL DEFAULT 1"),
+            ("entry_atr", "REAL NOT NULL DEFAULT 0.0"),
+            ("last_add_price", "REAL NOT NULL DEFAULT 0.0"),
+            ("donchian_system", "INTEGER NOT NULL DEFAULT 1"),
+        ]:
+            if col_name not in pos_cols_now:
+                conn.execute(f"ALTER TABLE bot_positions ADD COLUMN {col_name} {col_def}")
 
         # 3. bot_trades_history: safe ALTER TABLE additions
         hist_cols = {r["name"] for r in conn.execute("PRAGMA table_info(bot_trades_history)").fetchall()}
@@ -494,6 +513,7 @@ class Database:
             ("hold_8w_rule_active", "INTEGER NOT NULL DEFAULT 0"),
             ("sector", "TEXT NOT NULL DEFAULT 'Outro'"),
             ("priority_score", "REAL NOT NULL DEFAULT 0.0"),
+            ("pyramid_units", "INTEGER NOT NULL DEFAULT 1"),
         ]:
             if col_name not in hist_cols:
                 conn.execute(f"ALTER TABLE bot_trades_history ADD COLUMN {col_name} {col_def}")
