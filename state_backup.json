@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-07T20:24:23.896520+00:00",
-  "content_hash": "12895a3191ee278573dbe598e7b1b36ad8592b7a2729af0722577a5077cdd662",
+  "exported_at_utc": "2026-12-07T20:27:39.882216+00:00",
+  "content_hash": "f5588ed4317f1c0158b2e8b948224046184e80cea305cd64131399b2709b3075",
   "tables": {
     "bot_config": [
       {
@@ -23,7 +23,14 @@
         "last_stock_cycle_at": 1796674371.396868,
         "last_crypto_cycle_at": 1796674358.388969,
         "last_monitor_at": 1796674912.7054694,
-        "updated_at": 1796674912.7054694
+        "updated_at": 1796674912.7054694,
+        "rsi2_threshold": 10.0,
+        "connors_pure_no_stop": 0,
+        "max_hold_days": 0,
+        "risk_per_unit_pct": 2.0,
+        "max_pyramid_units": 4,
+        "max_total_units": 12,
+        "turtle_system_mode": "S1"
       },
       {
         "bot_id": "qullamaggie",
@@ -44,7 +51,14 @@
         "last_stock_cycle_at": 1796674371.396868,
         "last_crypto_cycle_at": 1796674358.388969,
         "last_monitor_at": 1796674912.7054694,
-        "updated_at": 1796674912.7054694
+        "updated_at": 1796674912.7054694,
+        "rsi2_threshold": 10.0,
+        "connors_pure_no_stop": 0,
+        "max_hold_days": 0,
+        "risk_per_unit_pct": 2.0,
+        "max_pyramid_units": 4,
+        "max_total_units": 12,
+        "turtle_system_mode": "S1"
       },
       {
         "bot_id": "institucional",
@@ -65,7 +79,14 @@
         "last_stock_cycle_at": 1796674371.396868,
         "last_crypto_cycle_at": 1796674358.388969,
         "last_monitor_at": 1796674912.7054694,
-        "updated_at": 1796674912.7054694
+        "updated_at": 1796674912.7054694,
+        "rsi2_threshold": 10.0,
+        "connors_pure_no_stop": 0,
+        "max_hold_days": 0,
+        "risk_per_unit_pct": 2.0,
+        "max_pyramid_units": 4,
+        "max_total_units": 12,
+        "turtle_system_mode": "S1"
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -86,7 +107,70 @@
         "last_stock_cycle_at": 1796674371.396868,
         "last_crypto_cycle_at": 1796674358.388969,
         "last_monitor_at": 1796674912.7054694,
-        "updated_at": 1796674912.7054694
+        "updated_at": 1796674912.7054694,
+        "rsi2_threshold": 10.0,
+        "connors_pure_no_stop": 0,
+        "max_hold_days": 0,
+        "risk_per_unit_pct": 2.0,
+        "max_pyramid_units": 4,
+        "max_total_units": 12,
+        "turtle_system_mode": "S1"
+      },
+      {
+        "bot_id": "connors_rsi2",
+        "enabled": 1,
+        "initial_capital_eur": 1000.0,
+        "cash_eur": 1000.0,
+        "max_positions": 7,
+        "max_stop_pct": 12.0,
+        "slippage_fee_pct": 0.15,
+        "trailing_ma_mode": "SMA5",
+        "partial_exit_pct": 100.0,
+        "cooldown_days": 5,
+        "min_vcp_score": 40.0,
+        "allow_red_macro_test_mode": 0,
+        "max_positions_per_sector": 2,
+        "max_crypto_positions": 3,
+        "last_cycle_at": null,
+        "last_stock_cycle_at": null,
+        "last_crypto_cycle_at": null,
+        "last_monitor_at": 1796675256.3065581,
+        "updated_at": 1796675253.1816251,
+        "rsi2_threshold": 10.0,
+        "connors_pure_no_stop": 0,
+        "max_hold_days": 0,
+        "risk_per_unit_pct": 2.0,
+        "max_pyramid_units": 1,
+        "max_total_units": 7,
+        "turtle_system_mode": "S1"
+      },
+      {
+        "bot_id": "turtle_pyramid",
+        "enabled": 0,
+        "initial_capital_eur": 1000.0,
+        "cash_eur": 1000.0,
+        "max_positions": 6,
+        "max_stop_pct": 20.0,
+        "slippage_fee_pct": 0.15,
+        "trailing_ma_mode": "DONCHIAN10",
+        "partial_exit_pct": 100.0,
+        "cooldown_days": 5,
+        "min_vcp_score": 40.0,
+        "allow_red_macro_test_mode": 0,
+        "max_positions_per_sector": 2,
+        "max_crypto_positions": 4,
+        "last_cycle_at": null,
+        "last_stock_cycle_at": null,
+        "last_crypto_cycle_at": null,
+        "last_monitor_at": null,
+        "updated_at": 1796675162.4858212,
+        "rsi2_threshold": 10.0,
+        "connors_pure_no_stop": 0,
+        "max_hold_days": 0,
+        "risk_per_unit_pct": 2.0,
+        "max_pyramid_units": 4,
+        "max_total_units": 12,
+        "turtle_system_mode": "S1"
       }
     ],
     "bot_positions": [
@@ -130,7 +214,12 @@
         "entry_reason": "Pocket Pivot institucional (Vol 1.15x maior dia vendedor de 10d, Rating B, Up/Down 1.20) junto a 1402.91. Stop em 1391.69 (-2.66%). Ranking 41.5/100.",
         "entry_snapshot_json": "{\"bot_id\": \"institucional\", \"setup_type\": \"PP\", \"ticker\": \"LLY\", \"asset_type\": \"stock\", \"sector\": \"Outro\", \"sector_rank\": null, \"score\": 91.6, \"priority_score\": 41.45, \"priority_breakdown\": {\"volume_rating_pts\": 18.0, \"code33_insiders_pts\": 3.0, \"trigger_pts\": 2.46, \"rs_sector_pts\": 9.19, \"stop_pts\": 8.8}, \"volume_rating\": \"B\", \"up_down_volume_ratio_50d\": 1.2, \"code_33\": false, \"beats_last_4\": 0, \"insider_signal\": \"NEUTRO\", \"institutional_held_pct\": null, \"max_down_vol_10d\": 4087600.0, \"pp_vol_ratio\": 1.15, \"pp_quant_detected\": false, \"wt3_spread_pct\": 2.46, \"projected_volume_ratio\": 1.69, \"rs_rating\": 91, \"pivot_price\": 1402.9137426379866, \"macro_regime\": \"VERMELHO\", \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.304, \"positive\": 6, \"neutral\": 1, \"negative\": 1, \"total\": 8}, \"top_headlines\": [\"Eli Lilly Just Beat Itself In Weight Loss. What's Next For Reta?\", \"Lilly Lines Up Zepbound's Successor With 25.7% Weight Loss\", \"Friday Selloff Scrambles Scoreboard While Weekly Index Levels Stay Mixed\"], \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
         "opened_at": 1796655397.6499543,
-        "updated_at": 1796674912.7054694
+        "updated_at": 1796674912.7054694,
+        "pyramid_units": 1,
+        "max_pyramid_units": 1,
+        "entry_atr": 0.0,
+        "last_add_price": 0.0,
+        "donchian_system": 1
       },
       {
         "id": 2,
@@ -172,7 +261,12 @@
         "entry_reason": "High Tight Flag / Momentum (impulso +43%, ADR 4.2%) a romper 29.7800 com volume 4.29x. Stop LOD em 29.3923 (-3.57%). Ranking 63.6/100.",
         "entry_snapshot_json": "{\"bot_id\": \"qullamaggie\", \"setup_type\": \"HTF\", \"ticker\": \"MGNI\", \"asset_type\": \"stock\", \"sector\": \"Outro\", \"sector_rank\": null, \"score\": 87.0, \"priority_score\": 63.65, \"priority_breakdown\": {\"adr_pts\": 16.76, \"volume_pts\": 23.83, \"momentum_pts\": 17.72, \"stop_eff_pts\": 2.83, \"setup_sector_pts\": 2.5}, \"adr_pct\": 4.19, \"atr_extension_sma50\": 3.56, \"lod_stop\": 29.392301, \"stop_adr_ratio\": 0.85, \"gap_pct\": 2.36, \"day_chg_pct\": 5.46, \"impulse_3m_pct\": 42.6, \"projected_volume_ratio\": 4.29, \"rs_rating\": 85, \"pivot_price\": 29.780001, \"macro_regime\": \"VERMELHO\", \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.473, \"positive\": 6, \"neutral\": 2, \"negative\": 0, \"total\": 8}, \"top_headlines\": [\"Magnite (MGNI) Rides The CTV Story On An Undervalued View\", \"Magnite (MGNI) Rallied as Investors Respond to Improving Operational Trends\", \"Ad Stock Magnite Back In Buy Zone As Election Ads Pad Coffers\"], \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
         "opened_at": 1796656598.3535166,
-        "updated_at": 1796674912.7054694
+        "updated_at": 1796674912.7054694,
+        "pyramid_units": 1,
+        "max_pyramid_units": 1,
+        "entry_atr": 0.0,
+        "last_add_price": 0.0,
+        "donchian_system": 1
       }
     ],
     "bot_trades_history": [],
@@ -265,7 +359,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796675060.9977748
+        "updated_at": 1796675253.2043135
       },
       {
         "bot_id": "qullamaggie",
@@ -275,7 +369,7 @@
         "invested_eur": 70.37,
         "open_positions": 1,
         "cumulative_pnl_eur": -1.06,
-        "updated_at": 1796675061.0957065
+        "updated_at": 1796675253.2920856
       },
       {
         "bot_id": "institucional",
@@ -285,7 +379,7 @@
         "invested_eur": 71.01,
         "open_positions": 1,
         "cumulative_pnl_eur": -0.42,
-        "updated_at": 1796675061.123522
+        "updated_at": 1796675253.687327
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -295,7 +389,27 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796675061.195207
+        "updated_at": 1796675254.089402
+      },
+      {
+        "bot_id": "connors_rsi2",
+        "date": "2026-12-07",
+        "equity_eur": 1000.0,
+        "cash_eur": 1000.0,
+        "invested_eur": 0.0,
+        "open_positions": 0,
+        "cumulative_pnl_eur": 0.0,
+        "updated_at": 1796675256.3087714
+      },
+      {
+        "bot_id": "turtle_pyramid",
+        "date": "2026-12-07",
+        "equity_eur": 1000.0,
+        "cash_eur": 1000.0,
+        "invested_eur": 0.0,
+        "open_positions": 0,
+        "cumulative_pnl_eur": 0.0,
+        "updated_at": 1796675254.2832134
       }
     ],
     "bot_decision_log": [
@@ -9223,6 +9337,21 @@
         "vcp_score": null,
         "details_json": "{}",
         "created_at": 1796674694.5971582
+      },
+      {
+        "id": 596,
+        "bot_id": "connors_rsi2",
+        "ticker": "SYSTEM",
+        "asset_type": "stock",
+        "decision": "SYSTEM",
+        "reason": "Estado de Connors RSI(2) alterado para LIGADO (Autónomo).",
+        "macro_regime": "",
+        "price": null,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": null,
+        "details_json": "{}",
+        "created_at": 1796675253.1823583
       }
     ],
     "paper_positions": [
@@ -9807,7 +9936,7 @@
       {
         "key": "last_macro_regime",
         "value": "RISK_OFF",
-        "updated_at": 1796674352.497948
+        "updated_at": 1796675200.302103
       }
     ]
   }
