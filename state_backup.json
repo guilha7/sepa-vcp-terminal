@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-07T15:40:31.340949+00:00",
-  "content_hash": "4a06f3ef449d17a5ef7dc057fc17281dd35bdb6153a319a6e39ff931bc582375",
+  "exported_at_utc": "2026-12-07T15:56:52.710317+00:00",
+  "content_hash": "dc4dc22ad52702630b7a1bf720263077587be227b3addcf1d0fe6f241a3267bb",
   "tables": {
     "bot_config": [
       {
@@ -22,8 +22,8 @@
         "last_cycle_at": 1796657255.7502527,
         "last_stock_cycle_at": 1796657255.7502527,
         "last_crypto_cycle_at": 1796657176.6361277,
-        "last_monitor_at": 1796657731.3053987,
-        "updated_at": 1796657731.3053987
+        "last_monitor_at": 1796658712.7044077,
+        "updated_at": 1796658712.7044077
       },
       {
         "bot_id": "qullamaggie",
@@ -43,8 +43,8 @@
         "last_cycle_at": 1796657255.7502527,
         "last_stock_cycle_at": 1796657255.7502527,
         "last_crypto_cycle_at": 1796657176.6361277,
-        "last_monitor_at": 1796657731.3053987,
-        "updated_at": 1796657731.3053987
+        "last_monitor_at": 1796658712.7044077,
+        "updated_at": 1796658712.7044077
       },
       {
         "bot_id": "institucional",
@@ -64,8 +64,8 @@
         "last_cycle_at": 1796657255.7502527,
         "last_stock_cycle_at": 1796657255.7502527,
         "last_crypto_cycle_at": 1796657176.6361277,
-        "last_monitor_at": 1796657731.3053987,
-        "updated_at": 1796657731.3053987
+        "last_monitor_at": 1796658712.7044077,
+        "updated_at": 1796658712.7044077
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -85,8 +85,8 @@
         "last_cycle_at": 1796657255.7502527,
         "last_stock_cycle_at": 1796657255.7502527,
         "last_crypto_cycle_at": 1796657176.6361277,
-        "last_monitor_at": 1796657731.3053987,
-        "updated_at": 1796657731.3053987
+        "last_monitor_at": 1796658712.7044077,
+        "updated_at": 1796658712.7044077
       }
     ],
     "bot_positions": [
@@ -110,19 +110,19 @@
         "initial_risk_pct": 2.66,
         "initial_risk_eur": 1.9,
         "target_2r_price": 1524.623551,
-        "current_price": 1424.5,
+        "current_price": 1423.305054,
         "partial_2r_taken": 0,
         "partial_2r_price": null,
         "partial_2r_pnl_eur": 0.0,
         "partial_2r_proceeds_eur": 0.0,
         "partial_2r_at": null,
         "breakeven_price": 1431.815831,
-        "trailing_ma_value": 1402.362828,
+        "trailing_ma_value": 1402.145565,
         "hold_8w_rule_active": 0,
         "consecutive_ma_closes_below": 0,
         "last_trailing_check_date": "",
-        "unrealized_pnl_eur": -0.37,
-        "unrealized_pnl_pct": -0.52,
+        "unrealized_pnl_eur": -0.43,
+        "unrealized_pnl_pct": -0.6,
         "vcp_score": 91.6,
         "priority_score": 41.45,
         "sector": "Outro",
@@ -130,7 +130,7 @@
         "entry_reason": "Pocket Pivot institucional (Vol 1.15x maior dia vendedor de 10d, Rating B, Up/Down 1.20) junto a 1402.91. Stop em 1391.69 (-2.66%). Ranking 41.5/100.",
         "entry_snapshot_json": "{\"bot_id\": \"institucional\", \"setup_type\": \"PP\", \"ticker\": \"LLY\", \"asset_type\": \"stock\", \"sector\": \"Outro\", \"sector_rank\": null, \"score\": 91.6, \"priority_score\": 41.45, \"priority_breakdown\": {\"volume_rating_pts\": 18.0, \"code33_insiders_pts\": 3.0, \"trigger_pts\": 2.46, \"rs_sector_pts\": 9.19, \"stop_pts\": 8.8}, \"volume_rating\": \"B\", \"up_down_volume_ratio_50d\": 1.2, \"code_33\": false, \"beats_last_4\": 0, \"insider_signal\": \"NEUTRO\", \"institutional_held_pct\": null, \"max_down_vol_10d\": 4087600.0, \"pp_vol_ratio\": 1.15, \"pp_quant_detected\": false, \"wt3_spread_pct\": 2.46, \"projected_volume_ratio\": 1.69, \"rs_rating\": 91, \"pivot_price\": 1402.9137426379866, \"macro_regime\": \"VERMELHO\", \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.304, \"positive\": 6, \"neutral\": 1, \"negative\": 1, \"total\": 8}, \"top_headlines\": [\"Eli Lilly Just Beat Itself In Weight Loss. What's Next For Reta?\", \"Lilly Lines Up Zepbound's Successor With 25.7% Weight Loss\", \"Friday Selloff Scrambles Scoreboard While Weekly Index Levels Stay Mixed\"], \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
         "opened_at": 1796655397.6499543,
-        "updated_at": 1796657731.3053987
+        "updated_at": 1796658712.7044077
       },
       {
         "id": 2,
@@ -152,19 +152,19 @@
         "initial_risk_pct": 3.57,
         "initial_risk_eur": 2.55,
         "target_2r_price": 32.657351,
-        "current_price": 30.74,
+        "current_price": 30.57,
         "partial_2r_taken": 0,
         "partial_2r_price": null,
         "partial_2r_pnl_eur": 0.0,
         "partial_2r_proceeds_eur": 0.0,
         "partial_2r_at": null,
         "breakeven_price": 30.526372,
-        "trailing_ma_value": 27.783,
+        "trailing_ma_value": 27.766,
         "hold_8w_rule_active": 0,
         "consecutive_ma_closes_below": 0,
         "last_trailing_check_date": "",
-        "unrealized_pnl_eur": 0.5,
-        "unrealized_pnl_pct": 0.7,
+        "unrealized_pnl_eur": 0.1,
+        "unrealized_pnl_pct": 0.14,
         "vcp_score": 87.0,
         "priority_score": 63.65,
         "sector": "Outro",
@@ -172,7 +172,7 @@
         "entry_reason": "High Tight Flag / Momentum (impulso +43%, ADR 4.2%) a romper 29.7800 com volume 4.29x. Stop LOD em 29.3923 (-3.57%). Ranking 63.6/100.",
         "entry_snapshot_json": "{\"bot_id\": \"qullamaggie\", \"setup_type\": \"HTF\", \"ticker\": \"MGNI\", \"asset_type\": \"stock\", \"sector\": \"Outro\", \"sector_rank\": null, \"score\": 87.0, \"priority_score\": 63.65, \"priority_breakdown\": {\"adr_pts\": 16.76, \"volume_pts\": 23.83, \"momentum_pts\": 17.72, \"stop_eff_pts\": 2.83, \"setup_sector_pts\": 2.5}, \"adr_pct\": 4.19, \"atr_extension_sma50\": 3.56, \"lod_stop\": 29.392301, \"stop_adr_ratio\": 0.85, \"gap_pct\": 2.36, \"day_chg_pct\": 5.46, \"impulse_3m_pct\": 42.6, \"projected_volume_ratio\": 4.29, \"rs_rating\": 85, \"pivot_price\": 29.780001, \"macro_regime\": \"VERMELHO\", \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.473, \"positive\": 6, \"neutral\": 2, \"negative\": 0, \"total\": 8}, \"top_headlines\": [\"Magnite (MGNI) Rides The CTV Story On An Undervalued View\", \"Magnite (MGNI) Rallied as Investors Respond to Improving Operational Trends\", \"Ad Stock Magnite Back In Buy Zone As Election Ads Pad Coffers\"], \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
         "opened_at": 1796656598.3535166,
-        "updated_at": 1796657731.3053987
+        "updated_at": 1796658712.7044077
       }
     ],
     "bot_trades_history": [],
@@ -265,27 +265,27 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796658024.855783
+        "updated_at": 1796658984.8316712
       },
       {
         "bot_id": "qullamaggie",
         "date": "2026-12-07",
-        "equity_eur": 500.61,
+        "equity_eur": 500.21,
         "cash_eur": 428.57,
-        "invested_eur": 72.04,
+        "invested_eur": 71.64,
         "open_positions": 1,
-        "cumulative_pnl_eur": 0.61,
-        "updated_at": 1796658024.8728735
+        "cumulative_pnl_eur": 0.21,
+        "updated_at": 1796658984.8452625
       },
       {
         "bot_id": "institucional",
         "date": "2026-12-07",
-        "equity_eur": 499.74,
+        "equity_eur": 499.68,
         "cash_eur": 428.57,
-        "invested_eur": 71.17,
+        "invested_eur": 71.11,
         "open_positions": 1,
-        "cumulative_pnl_eur": -0.26,
-        "updated_at": 1796658024.9402845
+        "cumulative_pnl_eur": -0.32,
+        "updated_at": 1796658984.858527
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -295,7 +295,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": 0.0,
-        "updated_at": 1796658024.956899
+        "updated_at": 1796658984.900885
       }
     ],
     "bot_decision_log": [
@@ -3762,15 +3762,15 @@
         "stop_loss_price": 608.073488,
         "target_2r": 675.413024,
         "target_3r": 697.859536,
-        "current_price": 647.36499,
+        "current_price": 641.994995,
         "exit_price": null,
-        "pnl_eur": 2.67,
-        "pnl_pct": 2.67,
+        "pnl_eur": 1.82,
+        "pnl_pct": 1.82,
         "status": "OPEN",
         "notes": "Setup SPOT (minervini)",
         "opened_at": 1796510973.7991881,
         "closed_at": null,
-        "updated_at": 1796657431.3018024,
+        "updated_at": 1796658712.698161,
         "currency": "EUR",
         "fx_rate_eurusd": 1.0,
         "initial_quantity": 0.158599,
@@ -4332,7 +4332,7 @@
       {
         "key": "last_macro_regime",
         "value": "RISK_OFF",
-        "updated_at": 1796657171.563158
+        "updated_at": 1796658141.2531066
       }
     ]
   }
