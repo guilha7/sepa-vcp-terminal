@@ -15,6 +15,7 @@ import {
   TrendingUp,
   User,
 } from 'lucide-react'
+import { MarketClockBadge } from './MarketClockBadge'
 
 const NAV_ITEMS = [
   { id: 'macro', step: '01', label: 'Macro & Setores', sub: 'Semáforo e fluxo de capital', icon: Activity },
@@ -22,7 +23,7 @@ const NAV_ITEMS = [
   { id: 'xray', step: '03', label: 'Raio-X', sub: 'Gráfico e análise completa', icon: BarChart3 },
   { id: 'vision', step: '04', label: 'Visão IA', sub: 'Analisar print (Ctrl+V)', icon: Camera },
   { id: 'risk', step: '05', label: 'Risco & Paper', sub: 'Calculadora ≤ 6% e carteira', icon: ShieldCheck },
-  { id: 'bot', step: '06', label: 'Bot Trader', sub: 'Paper autónomo 500€', icon: Bot },
+  { id: 'bot', step: '06', label: 'Bot Trader', sub: 'Arena 6 Bots (500€–1k€)', icon: Bot },
   { id: 'settings', step: '⚙', label: 'Definições', sub: 'Perfil, favoritos e admin', icon: Settings },
 ]
 
@@ -57,6 +58,7 @@ export function Layout({
         : 'IA: Fallback Local'
 
   const unreadAlerts = health?.extra?.unread_alerts || 0
+  const marketClock = health?.extra?.market_clock || null
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-terminal-bg text-slate-100">
@@ -152,6 +154,11 @@ export function Layout({
           </form>
 
           <div className="flex items-center gap-2 shrink-0">
+            {marketClock && (
+              <div className="hidden md:flex items-center">
+                <MarketClockBadge clock={marketClock} compact />
+              </div>
+            )}
             <div className="hidden 2xl:flex items-center gap-1.5 text-[11px]">
               {['NVDA', 'AAPL', 'EDP.LS', 'BTC-USD', 'SOL-USD'].map((tk) => (
                 <button

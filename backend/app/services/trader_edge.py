@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
+from app.services.market_clock import NY_TZ, get_session_progress_ratio
 from app.services.market_data import get_ohlcv, is_crypto_ticker
 
 # Mapping Yahoo Finance sector names -> liquid US Sector SPDR ETFs (already cached by Macro module)
@@ -198,11 +199,10 @@ def compute_dcr_and_volume_runrate(
                     projected_ratio = round((v / frac) / avg_vol, 2)
                     is_projected = True
         else:
-            ny = now.astimezone(ZoneInfo("America/New_York"))
-            if ny.weekday() < 5 and last_date_str == ny.strftime("%Y-%m-%d"):
-                mins_from_open = (ny.hour * 60 + ny.minute) - (9 * 60 + 30)
-                if 15 <= mins_from_open <= 385 and avg_vol > 0:
-                    frac = mins_from_open / 390.0
+            ny = now.astimezone(NY_TZ)
+            if last_date_str == ny.strftime("%Y-%m-%d") and avg_vol > 0:
+                frac = get_session_progress_ratio(now)
+                if frac is not None and 0.04 <= frac < 0.99:
                     projected_ratio = round((v / frac) / avg_vol, 2)
                     is_projected = True
     except Exception:

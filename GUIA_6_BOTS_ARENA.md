@@ -4,17 +4,35 @@ Este documento descreve em detalhe o funcionamento completo do módulo **06 · B
 
 ---
 
-## 1. Arquitetura Partilhada (Zero Pedidos Extra à API)
+## 1. Arquitetura Partilhada, Relógio `America/New_York` e Regime 23/5 dos EUA
 
-### 1 Recolha de Dados → 6 Cérebros Sequenciais
-Para garantir estabilidade, velocidade e zero bloqueios de *rate-limit* no Render Free Tier:
-- **`bot_scan_stocks`** (15 em 15 min, 14:30–21:00 Lisboa, Seg–Sex) e **`bot_scan_crypto`** (15 em 15 min, 24/7):
+### 1 Recolha de Dados → 6 Cérebros Sequenciais (Zero Pedidos Extra à API)
+Para garantir estabilidade, velocidade e zero bloqueios de *rate-limit* ou picos de RAM no Render Free Tier (512 MB):
+- Os jobs pesados do `APScheduler` correm em fuso horário nativo **`America/New_York`** (via módulo `market_clock.py` com `tzdata`) e são serializados com *lock* partilhado + `gc.collect()` para evitar picos de memória.
+- **`bot_scan_stocks`** (15 em 15 min, **exclusivamente durante a Sessão Regular EUA** `09:30–16:00 ET`, ou `09:30–13:00 ET` em meias-sessões, nunca em feriados nem em Overnight/Pre/After) e **`bot_scan_crypto`** (15 em 15 min, 24/7):
   1. Recolhe **uma única vez** o universo partilhado (Watchlist + Descoberta ~7.000 ações EUA via `sepa_leaders`, `volume_breakouts` e `small_mid_growth`).
-  2. Seleciona em memória até **55 ativos únicos** (reservando até 12 correções acima da SMA 200 para o Connors RSI(2) e até 43 líderes de breakout/momentum/squeeze/Donchian para os restantes 5 bots) e descarrega os históricos OHLCV (`15mo`) num **único pedido em lote**.
+  2. Seleciona em memória até **55 ativos únicos** (reservando até 12 correções acima da SMA 200 para o Connors RSI(2) e até 43 líderes de breakout/momentum/squeeze/Donchian para os restantes 5 bots) e descarrega os históricos OHLCV (`15mo`) num **único pedido em lote com `prepost=False`**.
   3. Calcula em memória (`pandas`/`numpy`) todos os indicadores necessários (Trend Template, VCP, ADR%, Pocket Pivot, 3WT, Weinstein Stage, Mansfield RS, AVWAP, TTM Squeeze, **Wilder RSI(2)**, **SMA 5 / SMA 200**, **ATR(20)** e canais **Donchian 20 / 55 / 10 / 20**).
   4. Alimenta esse mesmo bloco em memória sequencialmente a cada bot em estado **`ATIVO`**, partilhando caches de fundamentais, notícias VADER e dados institucionais dentro do ciclo.
 - **`bot_monitor_positions`** (5 em 5 min):
-  - Agrega e deduplica todos os tickers com posições abertas nos 6 bots, descarrega cada ticker **uma única vez** por ciclo e aplica a gestão de risco, piramidação automática (Turtle) e saídas autênticas de cada `bot_id`.
+  - **Cripto:** 24/7.
+  - **Ações EUA:** apenas durante a **Sessão Regular** (`09:30–16:00 ET`, ou `09:30–13:00 ET` em meias-sessões) e nos **25 minutos pós-fecho oficial** (`16:00–16:25 ET`, ou `13:00–13:25 ET` em meias-sessões) para validar fechos diários completos (Trailing Stops, Connors SMA 5, Turtle Donchian).
+
+### Fuso Horário Dinâmico `America/New_York`, Feriados, Meias-Sessões e Regime 23/5
+Em vez de horas fixas em Lisboa (que falhavam durante as semanas de desfasamento da mudança de hora DST em março e outubro/novembro entre Portugal e os EUA), todo o sistema usa `ZoneInfo("America/New_York")` com conversão dinâmica para `Europe/Lisbon` (`WET`/`WEST`):
+
+| Sessão (23/5 EUA) | Horário Oficial (`America/New_York`) | Ações nos 6 Bots | Radar Visual no Site |
+|---|---|---|---|
+| 🟢 `REGULAR` | Seg–Sex `09:30–16:00 ET` (`09:30–13:00 ET` meias-sessões) | **ATIVO** (compras, piramidação, stops, parciais) | Badge verde + contagem decrescente |
+| 🌅 `PRE_MARKET` | Seg–Sex `04:00–09:30 ET` | **EM ESPERA** (bloqueado) | Preço `Estendido (23/5)` + `⚠️ Risco de Gap` |
+| 🌆 `AFTER_HOURS` | Seg–Sex `16:00–20:00 ET` (`13:00–17:00 ET` meias-sessões) | **EM ESPERA** (só fecho diário oficial nos 1.ºs 25m) | Preço `Estendido (23/5)` + `⚠️ Risco de Gap` |
+| 🌙 `OVERNIGHT_23_5` | Dom–Qui `21:00–04:00 ET` (pausa 5m `03:55–04:00`) | **EM ESPERA** (bloqueado) | Preço `Estendido (23/5)` + `⚠️ Risco de Gap` |
+| ⏸️ `DAILY_PAUSE` | Seg–Qui `20:00–21:00 ET` (pausa técnica 1h) | **EM ESPERA** (Cripto 24/7) | Badge pausa técnica |
+| 🔴 `WEEKEND_CLOSED` | Sex `20:00 ET` → Dom `21:00 ET` | **EM ESPERA** (Cripto 24/7) | Badge fim de semana |
+| 🏖️ `HOLIDAY_CLOSED` | Feriados oficiais NYSE/Nasdaq | **EM ESPERA** (Cripto 24/7) | Badge feriado oficial |
+
+- **Calendário Oficial Automático:** Reconhece todos os feriados oficiais NYSE/Nasdaq (*New Year, MLK, Presidents' Day, Good Friday, Memorial Day, Juneteenth, Independence Day, Labor Day, Thanksgiving, Christmas*) e **Meias-Sessões** com fecho às **`13:00 ET`** (Black Friday, 24 de dezembro, véspera de 4 de julho), ajustando automaticamente o cálculo de **Volume Projetado (Run-Rate)** para `210 min` (vs `390 min` normais).
+- **Porque os 6 Bots NUNCA Executam em Overnight 23/5 / Pre-Market / After-Hours:** Fora da Sessão Regular a liquidez é reduzida, os spreads são largos e não existem ordens de mercado reais com execução fiável — disparar stops ou breakouts nessas janelas causaria falsos *stop-outs* e derrapagens artificiais. Todas as séries `yfinance` dos bots forçam **`prepost=False`** e os gaps reais (`STOP_LOSS_GAP`) são sempre avaliados à abertura oficial das **`09:30 ET`**. Fora de horas, o site mostra apenas o preço indicativo `Estendido (23/5)` e o aviso visual `⚠️ Risco de Gap na Abertura` caso o preço indicativo esteja abaixo do stop.
 
 ### Regras Transversais Comuns
 - **Semáforo Macro 100% Desativado:** Nenhum dos 6 bots bloqueia ou reduz entradas consoante o Semáforo Macro (Verde/Amarelo/Vermelho). O `macro_regime` continua gravado no `entry_snapshot_json` apenas para auditoria estatística.

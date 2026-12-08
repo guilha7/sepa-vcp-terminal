@@ -97,6 +97,7 @@ export const api = {
   adminLogin: (password) =>
     request('/auth/admin-login', { method: 'POST', body: JSON.stringify({ password }) }),
   getHealth: () => request('/health'),
+  getMarketClock: () => request('/market/clock'),
 
   // Module 1: Macro & Sector Rotation
   getMacroOverview: (forceRefresh = false) =>

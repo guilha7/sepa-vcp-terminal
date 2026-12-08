@@ -155,6 +155,23 @@ export function XRayModule({
             </span>
           </div>
 
+          {data.extended_quote?.extended_price && (
+            <div
+              title={`Cotação indicativa fora da Sessão Regular (${data.extended_quote.extended_label || '23/5'}). Apenas informativa — indicadores diários e os 6 bots usam exclusivamente o preço oficial da Sessão Regular (prepost=False).`}
+              className="inline-flex flex-wrap items-center gap-2 text-xs font-mono text-amber-300/90 bg-amber-500/10 border border-amber-500/25 rounded-lg px-2.5 py-1 cursor-help"
+            >
+              <span className="text-slate-300">Estendido (23/5):</span>
+              <strong className="text-amber-200">{formatPrice(data.extended_quote.extended_price)}</strong>
+              {data.extended_quote.extended_change_pct !== null && data.extended_quote.extended_change_pct !== undefined && (
+                <span className={Number(data.extended_quote.extended_change_pct) >= 0 ? 'text-emerald-300' : 'text-rose-300'}>
+                  ({Number(data.extended_quote.extended_change_pct) >= 0 ? '+' : ''}
+                  {Number(data.extended_quote.extended_change_pct).toFixed(2)}%)
+                </span>
+              )}
+              <span className="text-[10px] text-slate-400">• {data.extended_quote.extended_label || 'Fora de horas'} (informativo)</span>
+            </div>
+          )}
+
           {/* 1-Line Clean Entry Timing & Quality Strip: Weekly+Daily, DCR% + Projected Vol, Sector Peer RS */}
           <div className="flex flex-wrap items-center gap-1.5 pt-1">
             {mtf.available && (

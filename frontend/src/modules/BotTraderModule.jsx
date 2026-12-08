@@ -29,6 +29,7 @@ import {
 import { api, formatPct, formatPrice, formatTimestamp } from '../services/api'
 import { EquityCurveChart } from '../components/EquityCurveChart'
 import { MultiEquityCurveChart } from '../components/MultiEquityCurveChart'
+import { MarketClockBadge } from '../components/MarketClockBadge'
 
 const ARENA_TABS = [
   { id: 'arena', label: '🏆 Arena (6 Bots)', short: 'Arena', color: '#38bdf8' },
@@ -1037,15 +1038,19 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                     Último ciclo: <strong className="text-slate-200">{formatTimestamp(arena.summary?.last_cycle_at)}</strong>
                   </span>
                   <span>•</span>
-                  <span
-                    className={`px-2 py-0.5 rounded-md border text-[10px] ${
-                      arena.summary?.us_market_open_now
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                        : 'bg-slate-800/70 border-terminal-border text-slate-400'
-                    }`}
-                  >
-                    {arena.summary?.us_market_open_now ? 'Bolsa EUA Aberta (14:30–21:00 PT)' : 'Bolsa EUA Fechada • Cripto 24/7'}
-                  </span>
+                  {arena.summary?.market_clock ? (
+                    <MarketClockBadge clock={arena.summary.market_clock} showCountdown />
+                  ) : (
+                    <span
+                      className={`px-2 py-0.5 rounded-md border text-[10px] ${
+                        arena.summary?.us_market_open_now
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : 'bg-slate-800/70 border-terminal-border text-slate-400'
+                      }`}
+                    >
+                      {arena.summary?.us_market_open_now ? '🟢 EUA Regular' : '🌙 Fora da Sessão Regular • Cripto 24/7'}
+                    </span>
+                  )}
                   <span>•</span>
                   <span
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] ${
@@ -1351,15 +1356,19 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                     Monitor 5m: <strong className="text-slate-200">{formatTimestamp(cfg.last_monitor_at)}</strong>
                   </span>
                   <span>•</span>
-                  <span
-                    className={`px-2 py-0.5 rounded-md border text-[10px] ${
-                      cfg.us_market_open_now
-                        ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                        : 'bg-slate-800/70 border-terminal-border text-slate-400'
-                    }`}
-                  >
-                    {cfg.us_market_open_now ? 'Bolsa EUA Aberta' : 'Bolsa EUA Fechada • Cripto 24/7'}
-                  </span>
+                  {cfg.market_clock ? (
+                    <MarketClockBadge clock={cfg.market_clock} showCountdown />
+                  ) : (
+                    <span
+                      className={`px-2 py-0.5 rounded-md border text-[10px] ${
+                        cfg.us_market_open_now
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                          : 'bg-slate-800/70 border-terminal-border text-slate-400'
+                      }`}
+                    >
+                      {cfg.us_market_open_now ? '🟢 EUA Regular' : '🌙 Fora da Sessão Regular • Cripto 24/7'}
+                    </span>
+                  )}
                   <span>•</span>
                   <span
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] ${
@@ -1948,7 +1957,26 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                           </td>
 
                           <td className="py-3 px-3 font-mono font-semibold text-white">
-                            {formatPrice(pos.current_price)}
+                            <div>{formatPrice(pos.current_price)}</div>
+                            {pos.extended_quote?.extended_price && (
+                              <div
+                                title={`Cotação indicativa ${pos.extended_quote.extended_label || '23/5'} (apenas visual — bots não executam fora da Sessão Regular)`}
+                                className="text-[10px] font-normal text-amber-300/90 mt-0.5 whitespace-nowrap"
+                              >
+                                Estendido (23/5): {formatPrice(pos.extended_quote.extended_price)}
+                                {pos.extended_quote.extended_change_pct !== null && pos.extended_quote.extended_change_pct !== undefined
+                                  ? ` (${pos.extended_quote.extended_change_pct >= 0 ? '+' : ''}${Number(pos.extended_quote.extended_change_pct).toFixed(2)}%)`
+                                  : ''}
+                              </div>
+                            )}
+                            {pos.extended_quote?.gap_stop_risk && (
+                              <div
+                                title="Preço indicativo fora de horas está abaixo do Stop atual. O bot NÃO fecha fora de horas; se abrir abaixo às 09:30 ET, executará STOP_LOSS_GAP ao preço real de abertura."
+                                className="inline-flex items-center gap-1 mt-1 px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/45 text-[9px] font-bold text-rose-200 whitespace-nowrap"
+                              >
+                                ⚠️ Risco de Gap na Abertura
+                              </div>
+                            )}
                           </td>
 
                           <td className="py-3 px-3 font-mono">

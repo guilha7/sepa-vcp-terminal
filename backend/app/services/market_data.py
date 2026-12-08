@@ -188,7 +188,8 @@ def _fetch_yfinance_single(ticker: str, period: str = "15mo") -> Optional[list[d
     try:
         _rate_limit_wait()
         tk = yf.Ticker(ticker)
-        hist = tk.history(period=period, interval="1d", auto_adjust=True)
+        # Strictly prepost=False so 23/5 Overnight / Pre-Market / After-Hours noise NEVER contaminates daily indicators or bot stops
+        hist = tk.history(period=period, interval="1d", auto_adjust=True, prepost=False)
         records = _df_to_records(hist)
         return records if records else None
     except Exception as exc:
@@ -316,6 +317,7 @@ def get_batch_ohlcv(
                 interval="1d",
                 group_by="ticker",
                 auto_adjust=True,
+                prepost=False,
                 threads=4,
                 timeout=15,
                 progress=False,
@@ -541,3 +543,118 @@ def get_fundamentals_and_earnings(
             return stale, warnings
         warnings.append(f"Métricas fundamentais temporariamente indisponíveis para {norm}.")
         return base_data, warnings
+
+
+_EXTENDED_EU_SUFFIXES = (".LS", ".DE", ".PA", ".AS", ".MC", ".MI", ".L", ".SW", ".ST")
+
+
+def get_extended_quote(
+    ticker: str,
+    session_hint: Optional[str] = None,
+    force_refresh: bool = False,
+) -> Optional[dict[str, Any]]:
+    """
+    Fetches indicative Extended-Hours quote (`preMarketPrice` / `postMarketPrice`) SEPARATELY from
+    `regularMarketPrice` — strictly for visual radar / opening gap awareness (NEVER used by bot execution!).
+    Cached for 3 minutes in SQLite to avoid unnecessary API load on Render Free Tier.
+    """
+    norm = normalize_ticker(ticker)
+    if not norm or is_crypto_ticker(norm) or norm.endswith(_EXTENDED_EU_SUFFIXES):
+        return None
+
+    sess = (session_hint or "").upper()
+    if not sess:
+        from app.services.market_clock import get_us_market_session
+        sess = get_us_market_session()["session"]
+
+    if sess not in ("OVERNIGHT_23_5", "PRE_MARKET", "AFTER_HOURS"):
+        return None
+
+    cache_key = f"extquote:{norm}"
+    if not force_refresh:
+        cached = db.cache_get(cache_key)
+        if cached is not None and isinstance(cached, dict):
+            return cached if cached.get("available") else None
+
+    try:
+        _rate_limit_wait()
+        tk = yf.Ticker(norm)
+        info = tk.info or {}
+        reg_px = _safe_float(info.get("regularMarketPrice") or info.get("currentPrice") or info.get("previousClose"))
+        pre_px = _safe_float(info.get("preMarketPrice"))
+        post_px = _safe_float(info.get("postMarketPrice"))
+        pre_t = int(info.get("preMarketTime") or 0)
+        post_t = int(info.get("postMarketTime") or 0)
+
+        ext_px: Optional[float] = None
+        ext_src = ""
+        if sess == "PRE_MARKET":
+            if pre_px and pre_px > 0:
+                ext_px, ext_src = pre_px, "preMarket"
+            elif post_px and post_px > 0:
+                ext_px, ext_src = post_px, "postMarket"
+        elif sess == "AFTER_HOURS":
+            if post_px and post_px > 0:
+                ext_px, ext_src = post_px, "postMarket"
+            elif pre_px and pre_px > 0:
+                ext_px, ext_src = pre_px, "preMarket"
+        else:
+            # OVERNIGHT_23_5: pick the fresher non-null extended feed
+            if post_px and post_px > 0 and (not pre_px or post_t >= pre_t):
+                ext_px, ext_src = post_px, "postMarket"
+            elif pre_px and pre_px > 0:
+                ext_px, ext_src = pre_px, "preMarket"
+
+        if not ext_px or not reg_px or reg_px <= 0:
+            db.cache_set(cache_key, "prices", {"available": False}, 180)
+            return None
+
+        chg_pct = round(((ext_px - reg_px) / reg_px) * 100.0, 2)
+        ext_lbl = (
+            "Overnight 23/5"
+            if sess == "OVERNIGHT_23_5"
+            else ("Pre-Market" if ext_src == "preMarket" else "After-Hours")
+        )
+        payload = {
+            "available": True,
+            "ticker": norm,
+            "regular_price": round(reg_px, 4),
+            "extended_price": round(ext_px, 4),
+            "extended_change_pct": chg_pct,
+            "extended_source": ext_src,
+            "extended_label": ext_lbl,
+            "session": sess,
+        }
+        db.cache_set(cache_key, "prices", payload, 180)
+        return payload
+    except Exception as exc:
+        logger.debug("Extended quote indisponível para %s: %s", norm, exc)
+        return None
+
+
+def get_extended_quotes_batch(
+    tickers: list[str],
+    session_hint: Optional[str] = None,
+    max_tickers: int = 15,
+) -> dict[str, dict[str, Any]]:
+    """Lightweight deduplicated lookup of extended quotes for open US stock positions during 23/5 / Pre / After."""
+    sess = (session_hint or "").upper()
+    if not sess:
+        from app.services.market_clock import get_us_market_session
+        sess = get_us_market_session()["session"]
+    if sess not in ("OVERNIGHT_23_5", "PRE_MARKET", "AFTER_HOURS"):
+        return {}
+
+    out: dict[str, dict[str, Any]] = {}
+    unique = list(
+        dict.fromkeys(
+            normalize_ticker(t)
+            for t in tickers
+            if t and not is_crypto_ticker(t) and not normalize_ticker(t).endswith(_EXTENDED_EU_SUFFIXES)
+        )
+    )[:max_tickers]
+    for tk in unique:
+        q = get_extended_quote(tk, session_hint=sess, force_refresh=False)
+        if q and q.get("available"):
+            out[tk] = q
+    return out

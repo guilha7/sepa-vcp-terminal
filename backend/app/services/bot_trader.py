@@ -21,9 +21,17 @@ from app.services.bot_strategies import (
 )
 from app.services.cloud_backup import cloud_backup_service
 from app.services.macro_rotation import compute_macro_and_rotation
+from app.services.market_clock import (
+    NY_TZ,
+    get_us_market_session,
+    is_us_after_regular_close_today,
+    is_us_post_close_window,
+    is_us_regular_open,
+)
 from app.services.market_data import (
     get_batch_ohlcv,
     get_eurusd_rate,
+    get_extended_quotes_batch,
     get_fundamentals_and_earnings,
     get_ohlcv,
     is_crypto_ticker,
@@ -44,23 +52,13 @@ compute_priority_score = compute_minervini_priority_score
 
 
 def is_us_stock_market_hours_lisbon(now_utc: Optional[datetime] = None) -> bool:
-    """Returns True Mon–Fri between 14:30 and 21:00 Europe/Lisbon time."""
-    now = now_utc or datetime.now(timezone.utc)
-    pt = now.astimezone(LISBON_TZ)
-    if pt.weekday() >= 5:
-        return False
-    mins = pt.hour * 60 + pt.minute
-    return (14 * 60 + 30) <= mins <= (21 * 60)
+    """Native America/New_York Regular Session check (Mon–Fri 09:30–16:00 ET; 09:30–13:00 ET half-days; excludes holidays & 23/5 extended hours)."""
+    return is_us_regular_open(now_utc)
 
 
 def is_us_post_close_window_lisbon(now_utc: Optional[datetime] = None) -> bool:
-    """Returns True Mon–Fri between 21:00 and 21:25 Europe/Lisbon time (completed daily close trailing check)."""
-    now = now_utc or datetime.now(timezone.utc)
-    pt = now.astimezone(LISBON_TZ)
-    if pt.weekday() >= 5:
-        return False
-    mins = pt.hour * 60 + pt.minute
-    return (21 * 60) <= mins <= (21 * 60 + 25)
+    """Native America/New_York 25-min post-close window (16:00–16:25 ET, or 13:00–13:25 ET on half-days) for official daily-close checks."""
+    return is_us_post_close_window(now_utc)
 
 
 def _format_duration_pt(hours: float) -> str:
@@ -1028,6 +1026,8 @@ class AutonomousBotTraderService:
             warnings.extend(w[:3])
 
         today_utc_str = now_dt.strftime("%Y-%m-%d")
+        today_ny_str = now_dt.astimezone(NY_TZ).strftime("%Y-%m-%d")
+        us_closed_today = is_us_after_regular_close_today(now_dt)
 
         for tk, atype in unique_tickers.items():
             if market_overrides and tk in market_overrides:
@@ -1057,7 +1057,8 @@ class AutonomousBotTraderService:
             if atype == "crypto":
                 completed_idx = -2 if (last_date == today_utc_str and len(df) >= 2) else -1
             else:
-                completed_idx = -2 if (us_open and last_date == today_utc_str and len(df) >= 2) else -1
+                # Native America/New_York close check (> 16:00 ET, or > 13:00 ET on half-days)
+                completed_idx = -2 if (not us_closed_today and last_date == today_ny_str and len(df) >= 2) else -1
 
             def _at(series: pd.Series, idx: int) -> Optional[float]:
                 try:
@@ -1229,8 +1230,9 @@ class AutonomousBotTraderService:
                     touched_bots.add(bid)
                     continue
 
-                # --- STEP B0: AUTOMATIC TURTLE PYRAMIDING (`turtle_pyramid` ONLY!) ---
-                if bid == "turtle_pyramid" and pyr_units < max_pyr_units and entry_atr > 0.0:
+                # --- STEP B0: AUTOMATIC TURTLE PYRAMIDING (`turtle_pyramid` ONLY; stocks strictly during Regular Session!) ---
+                stock_exec_allowed = (pos["asset_type"] == "crypto") or (not respect_market_hours) or us_open
+                if bid == "turtle_pyramid" and stock_exec_allowed and pyr_units < max_pyr_units and entry_atr > 0.0:
                     trigger_px = round(last_add_px + 0.5 * entry_atr, 6)
                     if live_px >= trigger_px - 1e-9:
                         eq_now, cash_now, _, _ = self._compute_equity_snapshot(conn, bot_id=bid)
@@ -2198,10 +2200,11 @@ class AutonomousBotTraderService:
     # ------------------------------------------------------------------
     # Dashboard APIs (Individual Bot & Comparative 4-Bot Arena)
     # ------------------------------------------------------------------
-    def get_dashboard(self, bot_id: str = "minervini") -> dict[str, Any]:
+    def get_dashboard(self, bot_id: str = "minervini", include_extended_quotes: bool = True) -> dict[str, Any]:
         bid = validate_bot_id(bot_id)
         meta = BOT_META[bid]
         cfg = self.get_config(bid)
+        clock = get_us_market_session()
         with self.db.connect() as conn:
             equity_eur, cash_eur, invested_eur, open_cnt = self._compute_equity_snapshot(conn, bot_id=bid)
             self._record_daily_equity(conn, bot_id=bid)
@@ -2223,11 +2226,27 @@ class AutonomousBotTraderService:
                 for r in conn.execute("SELECT * FROM bot_decision_log WHERE bot_id = ? ORDER BY created_at DESC LIMIT 120", (bid,)).fetchall()
             ]
 
+        ext_quotes: dict[str, dict[str, Any]] = {}
+        if include_extended_quotes and clock.get("is_extended_hours"):
+            us_open_tickers = [p["ticker"] for p in open_rows if p.get("asset_type") == "stock"]
+            if us_open_tickers:
+                ext_quotes = get_extended_quotes_batch(us_open_tickers, session_hint=clock["session"])
+
         for p in open_rows:
             try:
                 p["entry_snapshot"] = json.loads(p.get("entry_snapshot_json") or "{}")
             except Exception:
                 p["entry_snapshot"] = {}
+            eq_info = ext_quotes.get(str(p.get("ticker") or "").upper())
+            if eq_info:
+                stop_val = float(p.get("current_stop_price") or 0.0)
+                ext_px = float(eq_info["extended_price"])
+                p["extended_quote"] = {
+                    **eq_info,
+                    "gap_stop_risk": bool(stop_val > 0.0 and ext_px < stop_val),
+                }
+            else:
+                p["extended_quote"] = None
         for h in history_rows:
             try:
                 h["entry_snapshot"] = json.loads(h.get("entry_snapshot_json") or "{}")
@@ -2291,7 +2310,8 @@ class AutonomousBotTraderService:
                 "max_pyramid_units": int(cfg.get("max_pyramid_units") or (4 if bid == "turtle_pyramid" else 1)),
                 "max_total_units": max_total_units_cfg,
                 "turtle_system_mode": str(cfg.get("turtle_system_mode") or "S1").upper(),
-                "us_market_open_now": is_us_stock_market_hours_lisbon(),
+                "us_market_open_now": bool(clock["is_regular_open"]),
+                "market_clock": clock,
             },
             "metrics": {
                 "initial_capital_eur": init_cap,
@@ -2323,7 +2343,8 @@ class AutonomousBotTraderService:
 
     def get_arena_dashboard(self) -> dict[str, Any]:
         """Aggregates Leaderboard (sorted by P&L %), 6 overlaid Equity Curves (% normalized & € absolute), and chronological Arena Feed."""
-        dashboards = {bid: self.get_dashboard(bid) for bid in BOT_IDS}
+        clock = get_us_market_session()
+        dashboards = {bid: self.get_dashboard(bid, include_extended_quotes=False) for bid in BOT_IDS}
 
         leaderboard: list[dict[str, Any]] = []
         all_dates_set: set[str] = set()
@@ -2429,7 +2450,8 @@ class AutonomousBotTraderService:
                 "total_equity_eur": round(sum(r["equity_eur"] for r in leaderboard), 2),
                 "total_initial_eur": round(sum(dashboards[b]["metrics"]["initial_capital_eur"] for b in BOT_IDS), 2),
                 "total_open_positions": sum(r["open_positions_count"] for r in leaderboard),
-                "us_market_open_now": is_us_stock_market_hours_lisbon(),
+                "us_market_open_now": bool(clock["is_regular_open"]),
+                "market_clock": clock,
                 "last_cycle_at": max(last_cycles) if last_cycles else None,
                 "last_monitor_at": max(last_monitors) if last_monitors else None,
             },

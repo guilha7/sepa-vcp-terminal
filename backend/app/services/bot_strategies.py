@@ -22,6 +22,7 @@ import pandas as pd
 
 from app.config import CRYPTO_SECTORS
 from app.services.advanced_analytics import compute_volume_quality, fetch_institutional_and_quarterly
+from app.services.market_clock import is_first_us_hour
 from app.services.market_data import get_fundamentals_and_earnings, is_crypto_ticker
 from app.services.news_sentiment import get_asset_news
 from app.services.quant_signals import (
@@ -369,10 +370,8 @@ def _resolve_projected_volume(
 
 
 def _is_first_us_hour_lisbon(now_utc: Optional[datetime] = None) -> bool:
-    now = now_utc or datetime.now(timezone.utc)
-    pt = now.astimezone(LISBON_TZ)
-    mins = pt.hour * 60 + pt.minute
-    return pt.weekday() < 5 and (14 * 60 + 30) <= mins <= (15 * 60 + 35)
+    """Backward-compatible wrapper using native America/New_York market clock (09:30–10:35 ET, DST-proof)."""
+    return is_first_us_hour(now_utc)
 
 
 # =====================================================================

@@ -10,7 +10,9 @@ from app.services.advanced_analytics import (
 )
 from app.services.ai_service import generate_trader_briefing
 from app.services.crypto_derivatives import get_crypto_derivatives_for_ticker
+from app.services.market_clock import get_us_market_session
 from app.services.market_data import (
+    get_extended_quote,
     get_fundamentals_and_earnings,
     get_ohlcv,
     is_crypto_ticker,
@@ -255,11 +257,20 @@ def get_asset_xray(ticker: str, force_refresh: bool = False) -> dict[str, Any]:
         else None
     )
 
+    clock = get_us_market_session()
+    extended_quote = (
+        get_extended_quote(norm, session_hint=clock["session"], force_refresh=force_refresh)
+        if (asset_type == "stock" and clock.get("is_extended_hours"))
+        else None
+    )
+
     return {
         "ticker": norm,
         "asset_type": asset_type,
         "data_source": source,
         "updated_at": time.time(),
+        "market_clock": clock,
+        "extended_quote": extended_quote,
         "sepa": sepa,
         "fundamentals": fundamentals,
         "trader_edge": trader_edge,

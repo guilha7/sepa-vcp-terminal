@@ -19,6 +19,7 @@ from app.routers import alerts, bot, macro, portfolio, scanner, settings as sett
 from app.services.ai_service import detect_active_ai_provider
 from app.services.bot_trader import bot_trader_service
 from app.services.cloud_backup import cloud_backup_service
+from app.services.market_clock import get_us_market_session
 from app.services.notifications import notification_service
 from app.services.scheduler import start_scheduler, stop_scheduler
 from app.services.settings_service import load_persisted_settings
@@ -140,7 +141,7 @@ async def optional_password_gate(request: Request, call_next):
 
     if (
         path.startswith("/api/")
-        and path not in ("/api/health", "/api/auth/status", "/api/auth/login", "/api/auth/admin-login")
+        and path not in ("/api/health", "/api/market/clock", "/api/auth/status", "/api/auth/login", "/api/auth/admin-login")
         and method != "OPTIONS"
     ):
         if not _is_request_authorized(request):
@@ -210,6 +211,12 @@ app.include_router(alerts.router)
 app.include_router(settings_router.router)
 
 
+@app.get("/api/market/clock")
+def market_clock():
+    """Returns native America/New_York 23/5 session state, official NYSE/Nasdaq holidays/half-days, and Lisbon equivalent hours."""
+    return get_us_market_session()
+
+
 @app.get("/api/health", response_model=HealthResponse)
 def health_check():
     stocks = db.get_watchlist(asset_type="stock", only_enabled=True)
@@ -231,6 +238,7 @@ def health_check():
             "telegram_configured": ch["telegram_configured"],
             "discord_configured": ch["discord_configured"],
             "password_protected": bool((settings.app_access_password or "").strip()),
+            "market_clock": get_us_market_session(),
         },
     )
 
