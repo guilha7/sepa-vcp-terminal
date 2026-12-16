@@ -200,12 +200,14 @@ for _bid, _spec in BOT_SPECS.items():
     }
 
 YF_SECTOR_TO_PT: dict[str, str] = {
+    # Yahoo Finance sectors
     "technology": "Tecnologia",
     "information technology": "Tecnologia",
     "tecnologia": "Tecnologia",
     "financial services": "Financeiro",
     "financials": "Financeiro",
     "financial": "Financeiro",
+    "finance": "Financeiro",
     "financeiro": "Financeiro",
     "healthcare": "Saúde",
     "health care": "Saúde",
@@ -236,6 +238,24 @@ YF_SECTOR_TO_PT: dict[str, str] = {
     "communications": "Comunicações",
     "comunicações": "Comunicações",
     "comunicacoes": "Comunicações",
+    # TradingView US Discovery sectors
+    "technology services": "Tecnologia",
+    "electronic technology": "Tecnologia",
+    "health technology": "Saúde",
+    "health services": "Saúde",
+    "retail trade": "Consumo Discricionário",
+    "consumer services": "Consumo Discricionário",
+    "consumer durables": "Consumo Discricionário",
+    "consumer non-durables": "Consumo Básico",
+    "producer manufacturing": "Indústria",
+    "industrial services": "Indústria",
+    "transportation": "Indústria",
+    "distribution services": "Indústria",
+    "commercial services": "Indústria",
+    "process industries": "Materiais",
+    "non-energy minerals": "Materiais",
+    "energy minerals": "Energia",
+    "miscellaneous": "Outro",
 }
 
 CRYPTO_TICKER_TO_SECTOR: dict[str, str] = {
@@ -257,7 +277,14 @@ def _fmt_px(val: float) -> str:
         return f"{val:.2f}"
     if val >= 1:
         return f"{val:.4f}"
-    return f"{val:.6f}"
+    if val >= 0.01:
+        return f"{val:.6f}"
+    return f"{val:.8f}"
+
+
+def _round_px(val: float) -> float:
+    v = float(val)
+    return round(v, 6) if abs(v) >= 0.01 else round(v, 10)
 
 
 def normalize_macro_regime(macro_light: Optional[dict[str, Any]] = None, raw_regime: Optional[str] = None) -> str:
@@ -284,14 +311,22 @@ def resolve_asset_sector(
     candidate: Optional[dict[str, Any]] = None,
 ) -> str:
     tk = (ticker or "").upper()
-    cand_sec = (candidate or {}).get("sector")
-    fund_sec = (fundamentals or {}).get("sector")
-    raw = str(cand_sec or fund_sec or "").strip()
+    cand_sec = str((candidate or {}).get("sector") or "").strip()
+    fund_sec = str((fundamentals or {}).get("sector") or "").strip()
+    _generic = ("", "outro", "miscellaneous", "other", "n/a", "none", "unknown")
 
     if asset_type == "crypto":
+        raw = cand_sec if cand_sec.lower() not in _generic else fund_sec
         return raw if raw else CRYPTO_TICKER_TO_SECTOR.get(tk, "Cripto Geral")
+
+    # Prefer candidate sector when informative; fall back to fundamentals sector if generic/empty
+    raw = cand_sec if cand_sec.lower() not in _generic else fund_sec
     if raw:
-        return YF_SECTOR_TO_PT.get(raw.lower(), raw)
+        mapped = YF_SECTOR_TO_PT.get(raw.lower(), raw)
+        if mapped.lower() not in _generic:
+            return mapped
+    if fund_sec and fund_sec.lower() not in _generic:
+        return YF_SECTOR_TO_PT.get(fund_sec.lower(), fund_sec)
     return "Outro"
 
 
@@ -419,6 +454,8 @@ def qualify_minervini(
     us_sector_ranks: dict[str, int],
     crypto_sector_ranks: dict[str, int],
     macro_regime_audit: str = "",
+    get_fundamentals_fn=None,
+    get_news_fn=None,
 ) -> dict[str, Any]:
     ticker = str(candidate["ticker"]).upper()
     asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
@@ -465,12 +502,12 @@ def qualify_minervini(
         }
 
     slip = float(cfg["slippage_fee_pct"]) / 100.0
-    effective_entry = round(raw_price * (1.0 + slip), 6)
+    effective_entry = _round_px(raw_price * (1.0 + slip))
     last_low = vcp.get("last_contraction_low") or vcp.get("tight_low")
     if last_low and float(last_low) > 0:
-        real_stop_price = round(float(last_low) * 0.995, 6)
+        real_stop_price = _round_px(float(last_low) * 0.995)
     elif plan.get("technical_stop_price"):
-        real_stop_price = round(float(plan["technical_stop_price"]), 6)
+        real_stop_price = _round_px(float(plan["technical_stop_price"]))
     else:
         real_stop_price = 0.0
 
@@ -500,7 +537,10 @@ def qualify_minervini(
 
     if asset_type == "stock":
         if fund is None:
-            fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
+            if get_fundamentals_fn is not None:
+                fund = get_fundamentals_fn(ticker)
+            else:
+                fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
         if fund and fund.get("earnings_within_14d"):
             return {
                 "status": "rejected",
@@ -513,7 +553,10 @@ def qualify_minervini(
             }
 
     if news is None:
-        news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
+        if get_news_fn is not None:
+            news = get_news_fn(ticker, (fund or {}).get("name"))
+        else:
+            news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
     bad_news, avg_sent, neg_cnt, sent = _is_strongly_negative_news(news)
     if bad_news:
         return {
@@ -656,6 +699,8 @@ def qualify_qullamaggie(
     crypto_sector_ranks: dict[str, int],
     macro_regime_audit: str = "",
     now_utc: Optional[datetime] = None,
+    get_fundamentals_fn=None,
+    get_news_fn=None,
 ) -> dict[str, Any]:
     ticker = str(candidate["ticker"]).upper()
     asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
@@ -788,8 +833,8 @@ def qualify_qullamaggie(
 
     # Authentic Qullamaggie Stop: LOD of entry candle * 0.995
     slip = float(cfg["slippage_fee_pct"]) / 100.0
-    effective_entry = round(raw_price * (1.0 + slip), 6)
-    real_stop_price = round(bar_low * 0.995, 6)
+    effective_entry = _round_px(raw_price * (1.0 + slip))
+    real_stop_price = _round_px(bar_low * 0.995)
     if real_stop_price <= 0 or real_stop_price >= effective_entry:
         return {
             "status": "rejected",
@@ -817,7 +862,10 @@ def qualify_qullamaggie(
     # Earnings filter (EXEMPT today/yesterday on EP!)
     if asset_type == "stock":
         if fund is None:
-            fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
+            if get_fundamentals_fn is not None:
+                fund = get_fundamentals_fn(ticker)
+            else:
+                fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
         if fund:
             d_earn = fund.get("days_to_earnings")
             if setup_type == "EP":
@@ -843,7 +891,10 @@ def qualify_qullamaggie(
                 }
 
     if news is None:
-        news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
+        if get_news_fn is not None:
+            news = get_news_fn(ticker, (fund or {}).get("name"))
+        else:
+            news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
     bad_news, avg_sent, neg_cnt, sent = _is_strongly_negative_news(news)
     if bad_news:
         return {
@@ -1006,6 +1057,9 @@ def qualify_institucional(
     crypto_sector_ranks: dict[str, int],
     macro_regime_audit: str = "",
     institutional_override: Optional[dict[str, Any]] = None,
+    get_fundamentals_fn=None,
+    get_news_fn=None,
+    get_institutional_fn=None,
 ) -> dict[str, Any]:
     ticker = str(candidate["ticker"]).upper()
     asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
@@ -1085,6 +1139,7 @@ def qualify_institucional(
         and (near_ema10 or near_sma50)
         and not_extended_pivot
         and max_down_vol_10d > 0
+        and proj_vol_ratio >= 1.0
         and proj_vol_shares > max_down_vol_10d
     )
 
@@ -1105,19 +1160,20 @@ def qualify_institucional(
     trigger_strength = 0.0
 
     slip = float(cfg["slippage_fee_pct"]) / 100.0
-    effective_entry = round(raw_price * (1.0 + slip), 6)
+    effective_entry = _round_px(raw_price * (1.0 + slip))
 
     if pp_qualified:
         setup_type = "PP"
         pivot = support_ma
         dist_pct = round(((raw_price - support_ma) / support_ma) * 100.0, 2)
-        real_stop_price = round(min(support_ma * 0.992, bar_low * 0.995), 6)
+        low_3d = float(lows.iloc[-min(len(lows), 3):].min())
+        real_stop_price = _round_px(min(support_ma * 0.992, low_3d * 0.995))
         trigger_strength = min(1.0, max(0.0, (pp_vol_ratio - 1.0) / 1.5))
     elif wt3_qualified:
         setup_type = "3WT"
         pivot = wt3_high
         dist_pct = round(dist_wt3, 2)
-        real_stop_price = round(wt3_low * 0.995, 6)
+        real_stop_price = _round_px(wt3_low * 0.995)
         trigger_strength = min(1.0, max(0.2, 1.0 - (float(wt3_spread) / max(wt3_limit, 0.5))))
     else:
         return {"status": "skipped", "ticker": ticker, "reason": "Sem Pocket Pivot nem 3 Weeks Tight ativo."}
@@ -1150,7 +1206,10 @@ def qualify_institucional(
     inst_data: dict[str, Any] = {}
     if asset_type == "stock":
         if fund is None:
-            fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
+            if get_fundamentals_fn is not None:
+                fund = get_fundamentals_fn(ticker)
+            else:
+                fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
         if fund and fund.get("earnings_within_14d"):
             return {
                 "status": "rejected",
@@ -1161,7 +1220,12 @@ def qualify_institucional(
                 "risk_pct": real_risk_pct,
                 "score": score,
             }
-        inst_data = institutional_override if institutional_override is not None else fetch_institutional_and_quarterly(ticker, force_refresh=False)
+        if institutional_override is not None:
+            inst_data = institutional_override
+        elif get_institutional_fn is not None:
+            inst_data = get_institutional_fn(ticker) or {}
+        else:
+            inst_data = fetch_institutional_and_quarterly(ticker, force_refresh=False)
         ins_sig = str(((inst_data or {}).get("insiders") or {}).get("signal") or "NEUTRO")
         sells_6m = int(((inst_data or {}).get("insiders") or {}).get("sells_trans_6m") or 0)
         buys_6m = int(((inst_data or {}).get("insiders") or {}).get("buys_trans_6m") or 0)
@@ -1177,7 +1241,10 @@ def qualify_institucional(
             }
 
     if news is None:
-        news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
+        if get_news_fn is not None:
+            news = get_news_fn(ticker, (fund or {}).get("name"))
+        else:
+            news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
     bad_news, avg_sent, neg_cnt, sent = _is_strongly_negative_news(news)
     if bad_news:
         return {
@@ -1391,6 +1458,8 @@ def qualify_weinstein_squeeze(
     us_sector_ranks: dict[str, int],
     crypto_sector_ranks: dict[str, int],
     macro_regime_audit: str = "",
+    get_fundamentals_fn=None,
+    get_news_fn=None,
 ) -> dict[str, Any]:
     ticker = str(candidate["ticker"]).upper()
     asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
@@ -1455,7 +1524,7 @@ def qualify_weinstein_squeeze(
     av_info = compute_anchored_vwaps(ohlcv_df)
     av_series = av_info.get("swing_low") or av_info.get("ytd") or []
     avwap_val = float(av_series[-1]["value"]) if av_series else None
-    if avwap_val is None or raw_price <= avwap_val:
+    if avwap_val is None or avwap_val <= 0.0 or raw_price <= avwap_val:
         return {
             "status": "rejected",
             "ticker": ticker,
@@ -1508,7 +1577,7 @@ def qualify_weinstein_squeeze(
 
     # Structural Stop: cleanest support between AVWAP * 0.995 and recent Squeeze/Stage 1 swing low * 0.995
     slip = float(cfg["slippage_fee_pct"]) / 100.0
-    effective_entry = round(raw_price * (1.0 + slip), 6)
+    effective_entry = _round_px(raw_price * (1.0 + slip))
     swing_low = float(lows.iloc[-min(len(lows), 12):].min())
     cands_stop = [s * 0.995 for s in (avwap_val, swing_low) if 0 < s * 0.995 < effective_entry]
     if not cands_stop:
@@ -1522,7 +1591,7 @@ def qualify_weinstein_squeeze(
             "score": score,
         }
     # Prefer the cleaner (tighter) valid structural support below entry
-    real_stop_price = round(max(cands_stop), 6)
+    real_stop_price = _round_px(max(cands_stop))
     real_risk_pct = round(((effective_entry - real_stop_price) / effective_entry) * 100.0, 2)
     max_stop = float(cfg["max_stop_pct"])
     if real_risk_pct > max_stop:
@@ -1539,7 +1608,10 @@ def qualify_weinstein_squeeze(
     # Earnings & News filters
     if asset_type == "stock":
         if fund is None:
-            fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
+            if get_fundamentals_fn is not None:
+                fund = get_fundamentals_fn(ticker)
+            else:
+                fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
         if fund and fund.get("earnings_within_14d"):
             return {
                 "status": "rejected",
@@ -1552,7 +1624,10 @@ def qualify_weinstein_squeeze(
             }
 
     if news is None:
-        news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
+        if get_news_fn is not None:
+            news = get_news_fn(ticker, (fund or {}).get("name"))
+        else:
+            news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
     bad_news, avg_sent, neg_cnt, sent = _is_strongly_negative_news(news)
     if bad_news:
         return {
@@ -1609,7 +1684,7 @@ def qualify_weinstein_squeeze(
         "squeeze_state": sq_overview.get("state"),
         "mansfield_rs": mrs_val,
         "mansfield_rs_5d_ago": mrs_prev,
-        "avwap": round(avwap_val, 4),
+        "avwap": _round_px(avwap_val),
         "dist_avwap_pct": dist_avwap_pct,
         "projected_volume_ratio": proj_vol_val,
         "pivot_price": pivot,
@@ -1698,8 +1773,8 @@ def compute_connors_indicators(df: Optional[pd.DataFrame]) -> dict[str, Any]:
     return {
         "last_close": last_close,
         "rsi2": rsi2,
-        "sma5": round(sma5, 6) if sma5 is not None else None,
-        "sma200": round(sma200, 6) if sma200 is not None else None,
+        "sma5": _round_px(sma5) if sma5 is not None else None,
+        "sma200": _round_px(sma200) if sma200 is not None else None,
         "ret_1d_pct": _ret(1),
         "ret_2d_pct": _ret(2),
         "ret_3d_pct": _ret(3),
@@ -1743,12 +1818,12 @@ def compute_turtle_channels(df: Optional[pd.DataFrame]) -> dict[str, Any]:
 
     return {
         "last_close": last_close,
-        "atr20": round(atr20, 6),
+        "atr20": _round_px(atr20),
         "atr_pct": atr_pct,
-        "donchian_high_20": round(dh20, 6) if dh20 is not None else None,
-        "donchian_high_55": round(dh55, 6) if dh55 is not None else None,
-        "donchian_low_10": round(dl10, 6) if dl10 is not None else None,
-        "donchian_low_20": round(dl20, 6) if dl20 is not None else None,
+        "donchian_high_20": _round_px(dh20) if dh20 is not None else None,
+        "donchian_high_55": _round_px(dh55) if dh55 is not None else None,
+        "donchian_low_10": _round_px(dl10) if dl10 is not None else None,
+        "donchian_low_20": _round_px(dl20) if dl20 is not None else None,
     }
 
 
@@ -1808,6 +1883,8 @@ def qualify_connors_rsi2(
     us_sector_ranks: dict[str, int],
     crypto_sector_ranks: dict[str, int],
     macro_regime_audit: str = "",
+    get_fundamentals_fn=None,
+    get_news_fn=None,
 ) -> dict[str, Any]:
     ticker = str(candidate["ticker"]).upper()
     asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
@@ -1854,26 +1931,33 @@ def qualify_connors_rsi2(
     if rsi2 >= eff_thresh:
         return {"status": "skipped", "ticker": ticker, "reason": f"RSI(2) não sobrevendido ({rsi2:.1f} >= {eff_thresh:.1f})."}
 
-    # 3. Below Short-Term MA: Price < SMA 5
+    # 3. Below Short-Term MA: Price < SMA 5 (with real bounce room >= 1.0% to cover slippage + noise)
     if raw_price >= sma5:
         return {
             "status": "skipped",
             "ticker": ticker,
             "reason": f"Preço já acima da SMA 5 ({_fmt_px(raw_price)} >= {_fmt_px(sma5)}).",
         }
+    dist_below_sma5_pct = round(((sma5 - raw_price) / sma5) * 100.0, 2)
+    if dist_below_sma5_pct < 1.0:
+        return {
+            "status": "skipped",
+            "ticker": ticker,
+            "reason": f"Pânico insuficiente abaixo da SMA 5 (-{dist_below_sma5_pct:.2f}% > -1.0%; sem margem de ressalto).",
+        }
 
-    # 4. Selling Pressure: negative day OR negative 2–3d cumulative return
+    # 4. Selling Pressure: meaningful negative day OR negative 2–3d cumulative drop
     ret_1d = float(ind.get("ret_1d_pct") or 0.0)
     ret_2d = float(ind.get("ret_2d_pct") or 0.0)
     ret_3d = float(ind.get("ret_3d_pct") or 0.0)
     day_chg_cand = candidate.get("daily_change_pct")
     if ret_1d == 0.0 and day_chg_cand is not None:
         ret_1d = float(day_chg_cand)
-    if not (ret_1d < 0.0 or ret_2d < 0.0 or ret_3d < 0.0):
+    if not (ret_1d <= -0.25 or ret_2d <= -0.5 or ret_3d <= -1.0):
         return {
             "status": "rejected",
             "ticker": ticker,
-            "reason": f"Sem pressão vendedora recente (1d {ret_1d:+.1f}%, 3d {ret_3d:+.1f}%).",
+            "reason": f"Sem pressão vendedora real (1d {ret_1d:+.1f}%, 2d {ret_2d:+.1f}%, 3d {ret_3d:+.1f}%).",
             "price": raw_price,
             "pivot": sma5,
             "risk_pct": None,
@@ -1883,7 +1967,10 @@ def qualify_connors_rsi2(
     # 5. Earnings Filter (Stocks ONLY — short 7-day window because trades last 2–5 days!)
     if asset_type == "stock":
         if fund is None:
-            fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
+            if get_fundamentals_fn is not None:
+                fund = get_fundamentals_fn(ticker)
+            else:
+                fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
         if fund:
             d_earn = fund.get("days_to_earnings")
             if d_earn is not None and 0 <= int(d_earn) <= 7:
@@ -1899,11 +1986,14 @@ def qualify_connors_rsi2(
 
     # 6. News (VADER): NEVER block on negative sentiment — record ONLY for audit!
     if news is None:
-        news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
+        if get_news_fn is not None:
+            news = get_news_fn(ticker, (fund or {}).get("name"))
+        else:
+            news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
     _, avg_sent, _, sent = _is_strongly_negative_news(news)
 
     slip = float(cfg["slippage_fee_pct"]) / 100.0
-    effective_entry = round(raw_price * (1.0 + slip), 6)
+    effective_entry = _round_px(raw_price * (1.0 + slip))
 
     pure_no_stop = bool(cfg.get("connors_pure_no_stop"))
     catastrophe_stop_pct = max(5.0, min(25.0, float(cfg.get("max_stop_pct") or 12.0)))
@@ -1911,7 +2001,7 @@ def qualify_connors_rsi2(
         real_stop_price = 0.0
         real_risk_pct = 0.0
     else:
-        real_stop_price = round(effective_entry * (1.0 - catastrophe_stop_pct / 100.0), 6)
+        real_stop_price = _round_px(effective_entry * (1.0 - catastrophe_stop_pct / 100.0))
         real_risk_pct = round(catastrophe_stop_pct, 2)
 
     sector = resolve_asset_sector(ticker, asset_type, fundamentals=fund, candidate=candidate)
@@ -1919,7 +2009,6 @@ def qualify_connors_rsi2(
     sector_rank = rank_map.get(sector.lower())
     rs_rating = (tt.get("relative_strength") or {}).get("rs_rating")
 
-    dist_below_sma5_pct = round(((sma5 - raw_price) / sma5) * 100.0, 2)
     above_sma200_pct = round(((raw_price - sma200) / sma200) * 100.0, 2)
 
     priority_score, breakdown = compute_connors_priority_score(
@@ -1949,8 +2038,8 @@ def qualify_connors_rsi2(
         "priority_breakdown": breakdown,
         "rsi2": rsi2,
         "rsi2_threshold": eff_thresh,
-        "sma5": round(sma5, 6),
-        "sma200": round(sma200, 6),
+        "sma5": _round_px(sma5),
+        "sma200": _round_px(sma200),
         "dist_sma5_pct": round(-dist_below_sma5_pct, 2),
         "dist_sma200_pct": above_sma200_pct,
         "ret_1d_pct": ret_1d,
@@ -1978,13 +2067,13 @@ def qualify_connors_rsi2(
         "score": score,
         "raw_price": raw_price,
         "effective_entry": effective_entry,
-        "pivot": round(sma5, 6),
+        "pivot": _round_px(sma5),
         "dist_pct": round(-dist_below_sma5_pct, 2),
         "proj_vol_val": 1.0,
         "real_stop_price": real_stop_price,
         "real_risk_pct": real_risk_pct,
         "target_2r_mult": 1.0,
-        "target_override": round(sma5, 6),
+        "target_override": _round_px(sma5),
         "sector": sector,
         "sector_rank": sector_rank,
         "priority_score": priority_score,
@@ -2055,6 +2144,8 @@ def qualify_turtle_pyramid(
     us_sector_ranks: dict[str, int],
     crypto_sector_ranks: dict[str, int],
     macro_regime_audit: str = "",
+    get_fundamentals_fn=None,
+    get_news_fn=None,
 ) -> dict[str, Any]:
     ticker = str(candidate["ticker"]).upper()
     asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
@@ -2150,8 +2241,8 @@ def qualify_turtle_pyramid(
 
     # Volatility Stop: 2.0 * N below effective entry
     slip = float(cfg["slippage_fee_pct"]) / 100.0
-    effective_entry = round(raw_price * (1.0 + slip), 6)
-    real_stop_price = round(effective_entry - 2.0 * atr20, 6)
+    effective_entry = _round_px(raw_price * (1.0 + slip))
+    real_stop_price = _round_px(effective_entry - 2.0 * atr20)
     if real_stop_price <= 0 or real_stop_price >= effective_entry:
         return {
             "status": "rejected",
@@ -2178,7 +2269,10 @@ def qualify_turtle_pyramid(
     # Earnings filter (Stocks — 14 days on Unit 1)
     if asset_type == "stock":
         if fund is None:
-            fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
+            if get_fundamentals_fn is not None:
+                fund = get_fundamentals_fn(ticker)
+            else:
+                fund, _ = get_fundamentals_and_earnings(ticker, force_refresh=False)
         if fund and fund.get("earnings_within_14d"):
             return {
                 "status": "rejected",
@@ -2192,7 +2286,10 @@ def qualify_turtle_pyramid(
 
     # News filter (block strongly negative VADER)
     if news is None:
-        news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
+        if get_news_fn is not None:
+            news = get_news_fn(ticker, (fund or {}).get("name"))
+        else:
+            news = get_asset_news(ticker, company_name=(fund or {}).get("name"), limit=8, force_refresh=False)
     bad_news, avg_sent, neg_cnt, sent = _is_strongly_negative_news(news)
     if bad_news:
         return {
@@ -2229,7 +2326,7 @@ def qualify_turtle_pyramid(
     setup_type = "DONCHIAN_55" if donchian_system == 2 else "DONCHIAN_20"
     sys_label = "S2 (55d/20d)" if donchian_system == 2 else "S1 (20d/10d)"
     max_pyr = max(1, min(4, int(cfg.get("max_pyramid_units") or 4)))
-    next_pyr_px = round(effective_entry + 0.5 * atr20, 6)
+    next_pyr_px = _round_px(effective_entry + 0.5 * atr20)
     exit_ch = dl20 if donchian_system == 2 else dl10
 
     entry_reason = (
@@ -2254,7 +2351,7 @@ def qualify_turtle_pyramid(
         "donchian_low_10": dl10,
         "donchian_low_20": dl20,
         "broke_55d": broke_55,
-        "entry_atr_n": round(atr20, 6),
+        "entry_atr_n": _round_px(atr20),
         "atr_pct": atr_pct,
         "next_pyramid_price": next_pyr_px,
         "max_pyramid_units": max_pyr,
@@ -2287,8 +2384,8 @@ def qualify_turtle_pyramid(
         "real_stop_price": real_stop_price,
         "real_risk_pct": real_risk_pct,
         "target_2r_mult": 2.0,
-        "target_override": round(effective_entry + 4.0 * atr20, 6),
-        "entry_atr": round(atr20, 6),
+        "target_override": _round_px(effective_entry + 4.0 * atr20),
+        "entry_atr": _round_px(atr20),
         "max_pyramid_units": max_pyr,
         "donchian_system": donchian_system,
         "sector": sector,
@@ -2315,36 +2412,46 @@ def qualify_for_bot(
     macro_regime_audit: str = "",
     now_utc: Optional[datetime] = None,
     institutional_override: Optional[dict[str, Any]] = None,
+    get_fundamentals_fn=None,
+    get_news_fn=None,
+    get_institutional_fn=None,
 ) -> dict[str, Any]:
     bid = validate_bot_id(bot_id)
     if bid == "minervini":
         return qualify_minervini(
             candidate, cfg, ohlcv_df, fund, news, projected_vol_override,
             us_sector_ranks, crypto_sector_ranks, macro_regime_audit,
+            get_fundamentals_fn=get_fundamentals_fn, get_news_fn=get_news_fn,
         )
     if bid == "qullamaggie":
         return qualify_qullamaggie(
             candidate, cfg, ohlcv_df, fund, news, projected_vol_override,
             us_sector_ranks, crypto_sector_ranks, macro_regime_audit, now_utc,
+            get_fundamentals_fn=get_fundamentals_fn, get_news_fn=get_news_fn,
         )
     if bid == "institucional":
         return qualify_institucional(
             candidate, cfg, ohlcv_df, fund, news, projected_vol_override,
             us_sector_ranks, crypto_sector_ranks, macro_regime_audit, institutional_override,
+            get_fundamentals_fn=get_fundamentals_fn, get_news_fn=get_news_fn,
+            get_institutional_fn=get_institutional_fn,
         )
     if bid == "connors_rsi2":
         return qualify_connors_rsi2(
             candidate, cfg, ohlcv_df, fund, news,
             us_sector_ranks, crypto_sector_ranks, macro_regime_audit,
+            get_fundamentals_fn=get_fundamentals_fn, get_news_fn=get_news_fn,
         )
     if bid == "turtle_pyramid":
         return qualify_turtle_pyramid(
             candidate, cfg, ohlcv_df, fund, news, projected_vol_override,
             us_sector_ranks, crypto_sector_ranks, macro_regime_audit,
+            get_fundamentals_fn=get_fundamentals_fn, get_news_fn=get_news_fn,
         )
     return qualify_weinstein_squeeze(
         candidate, cfg, ohlcv_df, benchmark_df, fund, news, projected_vol_override,
         us_sector_ranks, crypto_sector_ranks, macro_regime_audit,
+        get_fundamentals_fn=get_fundamentals_fn, get_news_fn=get_news_fn,
     )
 
 
@@ -2366,78 +2473,15 @@ def qualify_candidate_for_bot(
     """
     Adapter bridging `bot_trader.py`'s lazy shared per-cycle caches (`get_fundamentals_fn`,
     `get_news_fn`, `get_institutional_fn`) to the 6 pure strategy qualifiers in `bot_strategies.py`.
-    Fetches external fundamentals/news/institutional data lazily ONLY for candidates that pass
-    the fast price/volume/technical gates first!
+    ZERO external fundamentals/news/institutional HTTP calls are triggered unless a candidate
+    passes ALL fast price, volume, indicator, and stop-distance gates of that strategy first!
     """
     bid = validate_bot_id(bot_id)
     ticker = str(candidate["ticker"]).upper()
-    asset_type = candidate.get("asset_type") or ("crypto" if is_crypto_ticker(ticker) else "stock")
 
-    # Fast pre-checks before any external fundamentals/news/institutional calls
     raw_price = float(candidate.get("price") or 0.0)
     if raw_price <= 0:
         return {"status": "skipped", "ticker": ticker, "reason": "Sem preço válido."}
-
-    fund = None
-    news = None
-    inst = None
-
-    if bid == "minervini":
-        vcp = candidate.get("vcp") or {}
-        tt = candidate.get("trend_template") or {}
-        score = float(candidate.get("score") or 0.0)
-        pivot = float(vcp.get("pivot_price") or (candidate.get("trade_plan") or {}).get("entry_pivot") or 0.0)
-        dist = round(((raw_price - pivot) / pivot) * 100.0, 2) if pivot > 0 else -99.0
-        # Only call fundamentals/news if technicals & stop could plausibly qualify
-        if (
-            tt.get("passed")
-            and score >= float(cfg["min_vcp_score"])
-            and (vcp.get("detected") or vcp.get("breakout_signal") or int(vcp.get("contraction_count") or 0) >= 2)
-            and 0.0 <= dist <= 3.0
-            and projected_vol_val >= 1.5
-        ):
-            if asset_type == "stock":
-                fund = get_fundamentals_fn(ticker)
-            news = get_news_fn(ticker, (fund or {}).get("name"))
-    elif bid == "connors_rsi2":
-        ind = compute_connors_indicators(ohlcv_df)
-        rsi2 = ind.get("rsi2")
-        sma5 = ind.get("sma5")
-        sma200 = ind.get("sma200") or ((candidate.get("trend_template") or {}).get("metrics") or {}).get("sma200")
-        cfg_thresh = float(cfg.get("rsi2_threshold") if cfg.get("rsi2_threshold") is not None else 10.0)
-        eff_thresh = 8.0 if (asset_type == "crypto" and abs(cfg_thresh - 10.0) < 1e-9) else cfg_thresh
-        if (
-            rsi2 is not None
-            and sma5 is not None
-            and sma200 is not None
-            and raw_price > float(sma200)
-            and rsi2 < eff_thresh
-            and raw_price < sma5
-            and (ind.get("ret_1d_pct", 0.0) < 0.0 or ind.get("ret_2d_pct", 0.0) < 0.0 or ind.get("ret_3d_pct", 0.0) < 0.0)
-        ):
-            if asset_type == "stock":
-                fund = get_fundamentals_fn(ticker)
-            news = get_news_fn(ticker, (fund or {}).get("name"))
-    elif bid == "turtle_pyramid":
-        tc = compute_turtle_channels(ohlcv_df)
-        dh20 = tc.get("donchian_high_20")
-        dh55 = tc.get("donchian_high_55")
-        mode = str(cfg.get("turtle_system_mode") or "S1").upper()
-        could_break = (
-            (mode in ("S1", "S1_S2") and dh20 is not None and raw_price > dh20 and raw_price <= dh20 * 1.04)
-            or (mode in ("S2", "S1_S2") and dh55 is not None and raw_price > dh55 and raw_price <= dh55 * 1.04)
-        )
-        if tc.get("atr20", 0.0) > 0 and could_break:
-            if asset_type == "stock":
-                fund = get_fundamentals_fn(ticker)
-            news = get_news_fn(ticker, (fund or {}).get("name"))
-    else:
-        # For Qullamaggie / Institucional / Weinstein: resolve lazily via shared cycle caches
-        if asset_type == "stock":
-            fund = get_fundamentals_fn(ticker)
-            if bid == "institucional":
-                inst = get_institutional_fn(ticker)
-        news = get_news_fn(ticker, (fund or {}).get("name"))
 
     res = qualify_for_bot(
         bot_id=bid,
@@ -2445,14 +2489,17 @@ def qualify_candidate_for_bot(
         cfg=cfg,
         ohlcv_df=ohlcv_df,
         benchmark_df=benchmark_df,
-        fund=fund,
-        news=news,
+        fund=None,
+        news=None,
         projected_vol_override=projected_vol_val,
         us_sector_ranks=us_sector_ranks,
         crypto_sector_ranks=crypto_sector_ranks,
         macro_regime_audit=macro_regime_audit,
         now_utc=now_utc,
-        institutional_override=inst,
+        institutional_override=None,
+        get_fundamentals_fn=get_fundamentals_fn,
+        get_news_fn=get_news_fn,
+        get_institutional_fn=get_institutional_fn,
     )
 
     if res.get("status") == "qualified":

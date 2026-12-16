@@ -82,7 +82,7 @@ def _job_bot_scan_stocks() -> None:
     """
     if not is_us_regular_open():
         return
-    if not _HEAVY_JOB_LOCK.acquire(timeout=10):
+    if not _HEAVY_JOB_LOCK.acquire(timeout=45):
         logger.info("[Arena Scheduler] Ciclo Ações adiado — outro job pesado em curso.")
         return
     try:
@@ -106,7 +106,7 @@ def _job_bot_scan_stocks() -> None:
 
 
 def _job_bot_scan_crypto() -> None:
-    if not _HEAVY_JOB_LOCK.acquire(timeout=10):
+    if not _HEAVY_JOB_LOCK.acquire(timeout=45):
         logger.info("[Arena Scheduler] Ciclo Cripto adiado — outro job pesado em curso.")
         return
     try:
@@ -142,7 +142,7 @@ def _job_bot_monitor_positions() -> None:
             return
         stocks_eligible = is_us_regular_open() or is_us_post_close_window()
         asset_scope = None if stocks_eligible else "crypto"
-        if not _HEAVY_JOB_LOCK.acquire(timeout=5):
+        if not _HEAVY_JOB_LOCK.acquire(timeout=25):
             return
         try:
             res = bot_trader_service.monitor_open_positions(
@@ -182,16 +182,34 @@ def start_scheduler() -> None:
         return
 
     # Native America/New_York scheduler timezone (DST-proof across Portugal <-> US switches!)
+    # Heavy jobs are explicitly staggered across distinct minutes so they NEVER collide on _HEAVY_JOB_LOCK:
+    # - bot_scan_stocks      : :00, :15, :30, :45 (Mon-Fri 09-15 ET, gated by is_us_regular_open)
+    # - bot_scan_crypto      : :05, :20, :35, :50 (24/7 — permanently offset +5m from stocks & macro!)
+    # - macro_refresh        : :09, :24, :39, :54 (or configured interval, offset from stocks & crypto!)
+    # - bot_monitor_positions: :02, :07, :12, :17, ... (5m offset +2m from scans)
     _scheduler = BackgroundScheduler(timezone=NY_TZ)
-    _scheduler.add_job(
-        _job_refresh_macro,
-        "interval",
-        minutes=max(settings.scheduler_macro_minutes, 5),
-        id="macro_refresh",
-        replace_existing=True,
-        max_instances=1,
-        coalesce=True,
-    )
+    macro_mins = max(settings.scheduler_macro_minutes, 5)
+    if macro_mins == 15:
+        _scheduler.add_job(
+            _job_refresh_macro,
+            "cron",
+            minute="9,24,39,54",
+            timezone=NY_TZ,
+            id="macro_refresh",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
+    else:
+        _scheduler.add_job(
+            _job_refresh_macro,
+            "interval",
+            minutes=macro_mins,
+            id="macro_refresh",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+        )
     _scheduler.add_job(
         _job_refresh_paper_trading,
         "interval",
@@ -216,26 +234,30 @@ def start_scheduler() -> None:
         "cron",
         day_of_week="mon-fri",
         hour="9-15",
-        minute="*/15",
+        minute="0,15,30,45",
         timezone=NY_TZ,
         id="bot_scan_stocks",
         replace_existing=True,
         max_instances=1,
         coalesce=True,
     )
+    # Crypto 24/7 scan: permanently staggered at :05/:20/:35/:50 so it NEVER collides with stocks (:00) or macro (:09)!
     _scheduler.add_job(
         _job_bot_scan_crypto,
-        "interval",
-        minutes=15,
+        "cron",
+        minute="5,20,35,50",
+        timezone=NY_TZ,
         id="bot_scan_crypto",
         replace_existing=True,
         max_instances=1,
         coalesce=True,
     )
+    # 5-minute position monitor staggered at :02/:07/:12/... so it stays out of scan lock windows
     _scheduler.add_job(
         _job_bot_monitor_positions,
-        "interval",
-        minutes=5,
+        "cron",
+        minute="2,7,12,17,22,27,32,37,42,47,52,57",
+        timezone=NY_TZ,
         id="bot_monitor_positions",
         replace_existing=True,
         max_instances=1,
@@ -271,11 +293,6 @@ def stop_scheduler() -> None:
         _scheduler.shutdown(wait=False)
         logger.info("[Scheduler] APScheduler parado.")
     _scheduler = None
-
-
-def restart_scheduler() -> None:
-    stop_scheduler()
-    start_scheduler()
 
 
 def restart_scheduler() -> None:

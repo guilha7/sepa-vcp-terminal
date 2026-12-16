@@ -561,6 +561,23 @@ class Database:
         if "bot_id" not in log_cols:
             conn.execute("ALTER TABLE bot_decision_log ADD COLUMN bot_id TEXT NOT NULL DEFAULT 'minervini'")
 
+        # 6. Normalize non-Turtle pyramid defaults (legacy 4->6 ALTER TABLE defaulted to 4/12)
+        conn.execute(
+            """
+            UPDATE bot_config
+            SET max_pyramid_units = 1, max_total_units = max_positions
+            WHERE bot_id != 'turtle_pyramid'
+              AND (max_pyramid_units != 1 OR max_total_units != max_positions)
+            """
+        )
+        conn.execute(
+            """
+            UPDATE bot_positions
+            SET max_pyramid_units = 1
+            WHERE bot_id != 'turtle_pyramid' AND max_pyramid_units != 1
+            """
+        )
+
     # --- Cache Operations ---
     def cache_get(self, key: str, allow_stale: bool = False) -> Optional[Any]:
         now = time.time()

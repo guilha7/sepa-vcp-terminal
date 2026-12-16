@@ -283,7 +283,13 @@ def run_us_discovery_scan(
         res["is_new_discovery"] = t not in watchlist_set
         preliminary.append(res)
 
-    preliminary = assign_cross_sectional_rs_ratings(preliminary)
+    # Keep true benchmark-relative RS Ratings in pre-filtered US Discovery leader pools
+    # (re-ranking 60 elite winners against each other artificially crushes genuine outperformers to single-digit RS!).
+    for item in preliminary:
+        rs_block = item["trend_template"]["relative_strength"]
+        val = rs_block.get("rs_ratio")
+        if val is not None:
+            rs_block["rs_rating"] = int(min(max(round(50 + (float(val) - 1.0) * 110), 1), 99))
 
     # Enrich top 8 highest-scoring discoveries with Earnings & Fundamentals in parallel (4 workers)
     priority = sorted(

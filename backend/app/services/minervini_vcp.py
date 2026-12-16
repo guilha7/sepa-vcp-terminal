@@ -1014,7 +1014,11 @@ def analyze_sepa_vcp(
 
 
 def assign_cross_sectional_rs_ratings(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Refines RS Rating (1-99) using cross-sectional percentile rank within each asset class."""
+    """
+    Refines RS Rating (1-99) using cross-sectional percentile rank within each broad asset class,
+    while NEVER downgrading a genuine benchmark outperformer (`rs_ratio > 1.0`) below its absolute
+    benchmark-relative rating (prevents elite-only leader lists from crushing real winners to RS=6!).
+    """
     for asset_cls in ("stock", "crypto"):
         subset = [
             r for r in results
@@ -1026,8 +1030,13 @@ def assign_cross_sectional_rs_ratings(results: list[dict[str, Any]]) -> list[dic
         ratios = sorted(r["trend_template"]["relative_strength"]["rs_ratio"] for r in subset)
         n = len(ratios)
         for item in subset:
-            val = item["trend_template"]["relative_strength"]["rs_ratio"]
+            rs_block = item["trend_template"]["relative_strength"]
+            val = float(rs_block["rs_ratio"])
+            abs_rs = int(np.clip(50 + (val - 1.0) * 110, 1, 99))
             rank = sum(1 for x in ratios if x <= val)
-            pct = int(round((rank / n) * 98) + 1)
-            item["trend_template"]["relative_strength"]["rs_rating"] = min(max(pct, 1), 99)
+            pct = min(max(int(round((rank / n) * 98) + 1), 1), 99)
+            if val >= 1.0:
+                rs_block["rs_rating"] = max(pct, abs_rs)
+            else:
+                rs_block["rs_rating"] = min(pct, abs_rs)
     return results

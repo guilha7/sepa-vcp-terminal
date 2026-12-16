@@ -477,9 +477,13 @@ class AutonomousBotTraderService:
         max_crypto = int(cfg.get("max_crypto_positions") or (4 if bid == "turtle_pyramid" else 3))
 
         entry_atr = float(q.get("entry_atr") or 0.0)
-        max_pyr_units = max(1, min(4, int(q.get("max_pyramid_units") or cfg.get("max_pyramid_units") or (4 if bid == "turtle_pyramid" else 1))))
+        max_pyr_units = (
+            max(1, min(4, int(q.get("max_pyramid_units") or cfg.get("max_pyramid_units") or 4)))
+            if bid == "turtle_pyramid"
+            else 1
+        )
         donchian_sys = int(q.get("donchian_system") or 1)
-        max_total_units = int(cfg.get("max_total_units") or (12 if bid == "turtle_pyramid" else max_pos))
+        max_total_units = int(cfg.get("max_total_units") or 12) if bid == "turtle_pyramid" else max_pos
 
         currency = "EUR" if ticker.endswith(EU_SUFFIXES) else "USD"
         fx = 1.0 if currency == "EUR" else max(float(fx_rate_eurusd or 1.08), 0.1)
@@ -800,9 +804,9 @@ class AutonomousBotTraderService:
                 reason=q["reason"],
                 macro_regime=macro_audit,
                 price=q.get("price"),
-                pivot_price=q.get("pivot_price"),
-                technical_stop_pct=q.get("technical_stop_pct"),
-                vcp_score=q.get("vcp_score"),
+                pivot_price=q.get("pivot_price") if q.get("pivot_price") is not None else q.get("pivot"),
+                technical_stop_pct=q.get("technical_stop_pct") if q.get("technical_stop_pct") is not None else q.get("risk_pct"),
+                vcp_score=q.get("vcp_score") if q.get("vcp_score") is not None else q.get("score"),
             )
             return q
         if q["status"] != "qualified":
@@ -921,9 +925,9 @@ class AutonomousBotTraderService:
                     reason=q["reason"],
                     macro_regime=macro_audit,
                     price=q.get("price"),
-                    pivot_price=q.get("pivot_price"),
-                    technical_stop_pct=q.get("technical_stop_pct"),
-                    vcp_score=q.get("vcp_score"),
+                    pivot_price=q.get("pivot_price") if q.get("pivot_price") is not None else q.get("pivot"),
+                    technical_stop_pct=q.get("technical_stop_pct") if q.get("technical_stop_pct") is not None else q.get("risk_pct"),
+                    vcp_score=q.get("vcp_score") if q.get("vcp_score") is not None else q.get("score"),
                 )
                 rejected_count += 1
 
@@ -1063,16 +1067,23 @@ class AutonomousBotTraderService:
             def _at(series: pd.Series, idx: int) -> Optional[float]:
                 try:
                     val = series.iloc[idx]
-                    return round(float(val), 6) if pd.notna(val) else None
+                    if pd.isna(val):
+                        return None
+                    fv = float(val)
+                    return round(fv, 6) if abs(fv) >= 0.01 else round(fv, 10)
                 except Exception:
                     return None
 
+            def _r_px(v: float) -> float:
+                fv = float(v)
+                return round(fv, 6) if abs(fv) >= 0.01 else round(fv, 10)
+
             # Donchian Low 10 & 20 strictly excluding the evaluated bar (authentic Turtle exit channel!)
             c_pos = len(df) + completed_idx if completed_idx < 0 else completed_idx
-            comp_dl10 = round(float(lows.iloc[c_pos - 10 : c_pos].min()), 6) if c_pos >= 10 else None
-            comp_dl20 = round(float(lows.iloc[c_pos - 20 : c_pos].min()), 6) if c_pos >= 20 else None
-            latest_dl10 = round(float(lows.iloc[-11:-1].min()), 6) if len(lows) >= 11 else (round(float(lows.iloc[-10:].min()), 6) if len(lows) >= 10 else None)
-            latest_dl20 = round(float(lows.iloc[-21:-1].min()), 6) if len(lows) >= 21 else (round(float(lows.iloc[-20:].min()), 6) if len(lows) >= 20 else None)
+            comp_dl10 = _r_px(lows.iloc[c_pos - 10 : c_pos].min()) if c_pos >= 10 else None
+            comp_dl20 = _r_px(lows.iloc[c_pos - 20 : c_pos].min()) if c_pos >= 20 else None
+            latest_dl10 = _r_px(lows.iloc[-11:-1].min()) if len(lows) >= 11 else (_r_px(lows.iloc[-10:].min()) if len(lows) >= 10 else None)
+            latest_dl20 = _r_px(lows.iloc[-21:-1].min()) if len(lows) >= 21 else (_r_px(lows.iloc[-20:].min()) if len(lows) >= 20 else None)
 
             comp_sma150 = _at(sma150_s, completed_idx)
             prev_sma150 = _at(sma150_s, completed_idx - 20) if len(df) >= 175 else None
@@ -1091,7 +1102,7 @@ class AutonomousBotTraderService:
                 "SMA20": _at(sma20_s, completed_idx),
                 "SMA50": _at(sma50_s, completed_idx),
                 "SMA150": comp_sma150,
-                "AVWAP": round(comp_avwap, 6) if comp_avwap is not None else None,
+                "AVWAP": _r_px(comp_avwap) if comp_avwap is not None else None,
                 "DONCHIAN10": comp_dl10,
                 "DONCHIAN20": comp_dl20,
             }
@@ -1103,7 +1114,7 @@ class AutonomousBotTraderService:
                 "SMA20": _at(sma20_s, -1),
                 "SMA50": _at(sma50_s, -1),
                 "SMA150": _at(sma150_s, -1),
-                "AVWAP": round(avwap_latest, 6) if avwap_latest is not None else None,
+                "AVWAP": _r_px(avwap_latest) if avwap_latest is not None else None,
                 "DONCHIAN10": latest_dl10,
                 "DONCHIAN20": latest_dl20,
             }
@@ -2129,23 +2140,34 @@ class AutonomousBotTraderService:
         total_rejected = 0
 
         for bid in active_bots:
-            res = self.rank_and_execute_candidates(
-                candidates=shared["candidates"],
-                macro_light=shared["macro_light"],
-                fx_rate_eurusd=shared["fx_rate"],
-                macro_overview=shared["macro"],
-                ohlcv_map=shared["ohlcv_map"],
-                fundamentals_map=shared_fund_cache,
-                news_map=shared_news_cache,
-                projected_vol_map=shared_vol_cache,
-                bot_id=bid,
-                benchmark_map=shared["benchmark_map"],
-                institutional_map=shared_inst_cache,
-                now_utc=now_dt,
-            )
-            per_bot_results[bid] = res
-            all_opened.extend(res["opened"])
-            total_rejected += res["rejected"]
+            try:
+                res = self.rank_and_execute_candidates(
+                    candidates=shared["candidates"],
+                    macro_light=shared["macro_light"],
+                    fx_rate_eurusd=shared["fx_rate"],
+                    macro_overview=shared["macro"],
+                    ohlcv_map=shared["ohlcv_map"],
+                    fundamentals_map=shared_fund_cache,
+                    news_map=shared_news_cache,
+                    projected_vol_map=shared_vol_cache,
+                    bot_id=bid,
+                    benchmark_map=shared["benchmark_map"],
+                    institutional_map=shared_inst_cache,
+                    now_utc=now_dt,
+                )
+                per_bot_results[bid] = res
+                all_opened.extend(res["opened"])
+                total_rejected += res["rejected"]
+            except Exception as exc:
+                logger.exception("[Arena] Erro isolado ao avaliar bot '%s' (restantes bots continuam): %s", bid, exc)
+                per_bot_results[bid] = {
+                    "bot_id": bid,
+                    "opened": [],
+                    "rejected": 0,
+                    "qualified_count": 0,
+                    "ranking": [],
+                    "error": f"{type(exc).__name__}: {exc}",
+                }
 
         return {
             "status": "ok",

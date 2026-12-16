@@ -104,6 +104,15 @@ def compute_mansfield_rs(asset_df: pd.DataFrame, benchmark_df: Optional[pd.DataF
     return round(((float(rp.iloc[-1]) / sma_rp) - 1.0) * 100.0, 2)
 
 
+def _round_px(val: float) -> float:
+    av = abs(float(val))
+    if av >= 1.0:
+        return round(float(val), 4)
+    if av >= 0.01:
+        return round(float(val), 6)
+    return round(float(val), 10)
+
+
 def compute_adr_and_atr_extension(df: pd.DataFrame) -> dict[str, Any]:
     """
     Qullamaggie ADR% (20-day Average Daily Range %) +
@@ -157,7 +166,7 @@ def compute_adr_and_atr_extension(df: pd.DataFrame) -> dict[str, Any]:
 
     return {
         "adr_pct_20d": round(adr_20, 2),
-        "atr_14": round(atr_14, 5),
+        "atr_14": _round_px(atr_14),
         "atr_pct_14": round(atr_pct_14, 2),
         "atr_extension_sma50": atr_ext,
         "is_atr_overextended": is_overext,
@@ -530,8 +539,8 @@ def compute_anchored_vwaps(df: pd.DataFrame) -> dict[str, Any]:
         avwap = cum_pv / cum_v
         out = []
         for dt, val in zip(sub["date"].astype(str), avwap):
-            if pd.notna(val):
-                out.append({"time": dt, "value": round(float(val), 5)})
+            if pd.notna(val) and float(val) > 0:
+                out.append({"time": dt, "value": _round_px(float(val))})
         return out
 
     # 1. Swing Low anchor (within last 130 bars, excluding very last 3 bars)

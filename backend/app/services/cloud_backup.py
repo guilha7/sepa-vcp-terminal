@@ -279,6 +279,23 @@ class GitHubCloudBackupService:
                     (bid, cap, cap, max_p, max_st, tr_ma, part_pct, min_sc, max_cr, max_pu, max_tu, now_seed),
                 )
 
+            # Normalize non-Turtle pyramid defaults even when restoring an older backup snapshot
+            conn.execute(
+                """
+                UPDATE bot_config
+                SET max_pyramid_units = 1, max_total_units = max_positions
+                WHERE bot_id != 'turtle_pyramid'
+                  AND (max_pyramid_units != 1 OR max_total_units != max_positions)
+                """
+            )
+            conn.execute(
+                """
+                UPDATE bot_positions
+                SET max_pyramid_units = 1
+                WHERE bot_id != 'turtle_pyramid' AND max_pyramid_units != 1
+                """
+            )
+
         return restored_counts
 
     # ------------------------------------------------------------------
