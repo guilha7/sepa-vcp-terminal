@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-18T06:38:39.544384+00:00",
-  "content_hash": "ef51c2f9965bb78758e7850452ca7d91c6c673fdf71c0d78249e9d6e47d601f8",
+  "exported_at_utc": "2026-12-18T06:53:39.857776+00:00",
+  "content_hash": "919af4c4a6cbbcd81111aca686763869855d251eb8a8dc5e6972a82a3e2f12da",
   "tables": {
     "bot_config": [
       {
@@ -19,11 +19,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1797575730.5254364,
+        "last_cycle_at": 1797576632.5228562,
         "last_stock_cycle_at": 1797540320.7322164,
-        "last_crypto_cycle_at": 1797575730.5254364,
-        "last_monitor_at": 1797575820.0067563,
-        "updated_at": 1797575730.5254364,
+        "last_crypto_cycle_at": 1797576632.5228562,
+        "last_monitor_at": 1797576720.0139978,
+        "updated_at": 1797576632.5228562,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -47,11 +47,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1797575730.5254364,
+        "last_cycle_at": 1797576632.5228562,
         "last_stock_cycle_at": 1797540320.7322164,
-        "last_crypto_cycle_at": 1797575730.5254364,
-        "last_monitor_at": 1797575820.0067563,
-        "updated_at": 1797575730.5254364,
+        "last_crypto_cycle_at": 1797576632.5228562,
+        "last_monitor_at": 1797576720.0139978,
+        "updated_at": 1797576632.5228562,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -75,11 +75,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1797575730.5254364,
+        "last_cycle_at": 1797576632.5228562,
         "last_stock_cycle_at": 1797540320.7322164,
-        "last_crypto_cycle_at": 1797575730.5254364,
-        "last_monitor_at": 1797575820.0067563,
-        "updated_at": 1797575730.5254364,
+        "last_crypto_cycle_at": 1797576632.5228562,
+        "last_monitor_at": 1797576720.0139978,
+        "updated_at": 1797576632.5228562,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -103,11 +103,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1797575730.5254364,
+        "last_cycle_at": 1797576632.5228562,
         "last_stock_cycle_at": 1797540320.7322164,
-        "last_crypto_cycle_at": 1797575730.5254364,
-        "last_monitor_at": 1797575820.0067563,
-        "updated_at": 1797575730.5254364,
+        "last_crypto_cycle_at": 1797576632.5228562,
+        "last_monitor_at": 1797576720.0139978,
+        "updated_at": 1797576632.5228562,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -131,11 +131,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1797575730.5254364,
+        "last_cycle_at": 1797576632.5228562,
         "last_stock_cycle_at": 1797540320.7322164,
-        "last_crypto_cycle_at": 1797575730.5254364,
-        "last_monitor_at": 1797575820.0067563,
-        "updated_at": 1797575730.5254364,
+        "last_crypto_cycle_at": 1797576632.5228562,
+        "last_monitor_at": 1797576720.0139978,
+        "updated_at": 1797576632.5228562,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -159,11 +159,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 4,
-        "last_cycle_at": 1797575730.5254364,
+        "last_cycle_at": 1797576632.5228562,
         "last_stock_cycle_at": 1797540320.7322164,
-        "last_crypto_cycle_at": 1797575730.5254364,
-        "last_monitor_at": 1797575820.0067563,
-        "updated_at": 1797575730.5254364,
+        "last_crypto_cycle_at": 1797576632.5228562,
+        "last_monitor_at": 1797576720.0139978,
+        "updated_at": 1797576632.5228562,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -2658,7 +2658,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": -7.41,
-        "updated_at": 1797575820.0147297
+        "updated_at": 1797576720.030145
       },
       {
         "bot_id": "qullamaggie",
@@ -2668,7 +2668,7 @@
         "invested_eur": 77.08,
         "open_positions": 2,
         "cumulative_pnl_eur": -0.01,
-        "updated_at": 1797575820.0148609
+        "updated_at": 1797576720.030373
       },
       {
         "bot_id": "institucional",
@@ -2678,7 +2678,7 @@
         "invested_eur": 322.98,
         "open_positions": 5,
         "cumulative_pnl_eur": -9.38,
-        "updated_at": 1797575820.0149682
+        "updated_at": 1797576720.030527
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -2688,7 +2688,7 @@
         "invested_eur": 140.34,
         "open_positions": 2,
         "cumulative_pnl_eur": -5.65,
-        "updated_at": 1797575820.0150945
+        "updated_at": 1797576720.0306356
       },
       {
         "bot_id": "connors_rsi2",
@@ -2698,7 +2698,7 @@
         "invested_eur": 837.55,
         "open_positions": 6,
         "cumulative_pnl_eur": -14.2,
-        "updated_at": 1797575820.0152874
+        "updated_at": 1797576720.0307846
       },
       {
         "bot_id": "turtle_pyramid",
@@ -2708,7 +2708,7 @@
         "invested_eur": 1024.98,
         "open_positions": 5,
         "cumulative_pnl_eur": 24.98,
-        "updated_at": 1797575820.0153913
+        "updated_at": 1797576720.0309172
       }
     ],
     "bot_decision_log": [
@@ -15295,7 +15295,7 @@
       {
         "key": "last_macro_regime",
         "value": "RISK_OFF",
-        "updated_at": 1797575722.4230895
+        "updated_at": 1797576622.629875
       }
     ]
   }
