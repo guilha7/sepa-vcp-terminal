@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-21T06:38:39.550067+00:00",
-  "content_hash": "dabda48b3316e3dbd7e25512603aa79a287da14bdcce36e400f0d0d36a03dbff",
+  "exported_at_utc": "2026-12-21T06:53:39.626806+00:00",
+  "content_hash": "e4f4034667e2692e2fde7df5590643f4e316c6bc9ce87e249e4f3fc43dae98ae",
   "tables": {
     "bot_config": [
       {
@@ -19,11 +19,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1797834935.4271846,
+        "last_cycle_at": 1797835827.7216675,
         "last_stock_cycle_at": 1797626719.0309741,
-        "last_crypto_cycle_at": 1797834935.4271846,
-        "last_monitor_at": 1797835020.0109355,
-        "updated_at": 1797834935.4271846,
+        "last_crypto_cycle_at": 1797835827.7216675,
+        "last_monitor_at": 1797835920.0056303,
+        "updated_at": 1797835827.7216675,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -47,11 +47,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1797834935.4271846,
+        "last_cycle_at": 1797835827.7216675,
         "last_stock_cycle_at": 1797626719.0309741,
-        "last_crypto_cycle_at": 1797834935.4271846,
-        "last_monitor_at": 1797835020.0109355,
-        "updated_at": 1797834935.4271846,
+        "last_crypto_cycle_at": 1797835827.7216675,
+        "last_monitor_at": 1797835920.0056303,
+        "updated_at": 1797835827.7216675,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -75,11 +75,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1797834935.4271846,
+        "last_cycle_at": 1797835827.7216675,
         "last_stock_cycle_at": 1797626719.0309741,
-        "last_crypto_cycle_at": 1797834935.4271846,
-        "last_monitor_at": 1797835020.0109355,
-        "updated_at": 1797834935.4271846,
+        "last_crypto_cycle_at": 1797835827.7216675,
+        "last_monitor_at": 1797835920.0056303,
+        "updated_at": 1797835827.7216675,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -103,11 +103,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1797834935.4271846,
+        "last_cycle_at": 1797835827.7216675,
         "last_stock_cycle_at": 1797626719.0309741,
-        "last_crypto_cycle_at": 1797834935.4271846,
-        "last_monitor_at": 1797835020.0109355,
-        "updated_at": 1797834935.4271846,
+        "last_crypto_cycle_at": 1797835827.7216675,
+        "last_monitor_at": 1797835920.0056303,
+        "updated_at": 1797835827.7216675,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -131,11 +131,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1797834935.4271846,
+        "last_cycle_at": 1797835827.7216675,
         "last_stock_cycle_at": 1797626719.0309741,
-        "last_crypto_cycle_at": 1797834935.4271846,
-        "last_monitor_at": 1797835020.0109355,
-        "updated_at": 1797834935.4271846,
+        "last_crypto_cycle_at": 1797835827.7216675,
+        "last_monitor_at": 1797835920.0056303,
+        "updated_at": 1797835827.7216675,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -159,11 +159,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 4,
-        "last_cycle_at": 1797834935.4271846,
+        "last_cycle_at": 1797835827.7216675,
         "last_stock_cycle_at": 1797626719.0309741,
-        "last_crypto_cycle_at": 1797834935.4271846,
-        "last_monitor_at": 1797835020.0109355,
-        "updated_at": 1797834935.4271846,
+        "last_crypto_cycle_at": 1797835827.7216675,
+        "last_monitor_at": 1797835920.0056303,
+        "updated_at": 1797835827.7216675,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -3123,7 +3123,7 @@
         "invested_eur": 71.12,
         "open_positions": 1,
         "cumulative_pnl_eur": -6.66,
-        "updated_at": 1797835020.0188253
+        "updated_at": 1797835920.0115683
       },
       {
         "bot_id": "qullamaggie",
@@ -3133,7 +3133,7 @@
         "invested_eur": 291.7,
         "open_positions": 5,
         "cumulative_pnl_eur": 0.44,
-        "updated_at": 1797835020.0190651
+        "updated_at": 1797835920.0117223
       },
       {
         "bot_id": "institucional",
@@ -3143,7 +3143,7 @@
         "invested_eur": 429.46,
         "open_positions": 7,
         "cumulative_pnl_eur": -6.51,
-        "updated_at": 1797835020.019305
+        "updated_at": 1797835920.0118413
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -3153,7 +3153,7 @@
         "invested_eur": 70.6,
         "open_positions": 1,
         "cumulative_pnl_eur": -9.66,
-        "updated_at": 1797835020.01942
+        "updated_at": 1797835920.0119047
       },
       {
         "bot_id": "connors_rsi2",
@@ -3163,7 +3163,7 @@
         "invested_eur": 570.26,
         "open_positions": 4,
         "cumulative_pnl_eur": 7.5,
-        "updated_at": 1797835020.0195706
+        "updated_at": 1797835920.0120223
       },
       {
         "bot_id": "turtle_pyramid",
@@ -3173,25 +3173,10 @@
         "invested_eur": 1052.52,
         "open_positions": 5,
         "cumulative_pnl_eur": 52.52,
-        "updated_at": 1797835020.0197182
+        "updated_at": 1797835920.0121264
       }
     ],
     "bot_decision_log": [
-      {
-        "id": 13108,
-        "bot_id": "weinstein_squeeze",
-        "ticker": "DOGE-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Weinstein Stage 4 (Stage 4 — Queda (Markdown)) — proibido comprar em distribuição/queda.",
-        "macro_regime": "VERMELHO",
-        "price": 0.04968,
-        "pivot_price": null,
-        "technical_stop_pct": null,
-        "vcp_score": 10.5,
-        "details_json": "{}",
-        "created_at": 1797748534.2507265
-      },
       {
         "id": 13109,
         "bot_id": "qullamaggie",
@@ -15176,6 +15161,21 @@
         "vcp_score": 72.0,
         "details_json": "{}",
         "created_at": 1797834937.622026
+      },
+      {
+        "id": 13908,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "PEPE-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+67.90 < há 5d +77.30).",
+        "macro_regime": "VERMELHO",
+        "price": 4e-06,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": 72.0,
+        "details_json": "{}",
+        "created_at": 1797835829.6198707
       }
     ],
     "paper_positions": [
@@ -15760,7 +15760,7 @@
       {
         "key": "last_macro_regime",
         "value": "RISK_OFF",
-        "updated_at": 1797834925.9954915
+        "updated_at": 1797835819.129683
       }
     ]
   }
