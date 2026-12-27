@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-27T12:08:39.619910+00:00",
-  "content_hash": "55351b8dfb55fad934ba83d77f8752f4d8d63e7bda1f59a24e9bd19215868a1c",
+  "exported_at_utc": "2026-12-27T12:23:39.622368+00:00",
+  "content_hash": "9d3ae109e29882c3771034e344329755c255e0f58182c0190187b0b757b942de",
   "tables": {
     "bot_config": [
       {
@@ -19,11 +19,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1798373130.6205301,
+        "last_cycle_at": 1798374028.1446397,
         "last_stock_cycle_at": 1798134320.4315279,
-        "last_crypto_cycle_at": 1798373130.6205301,
-        "last_monitor_at": 1798373220.0066342,
-        "updated_at": 1798373130.6205301,
+        "last_crypto_cycle_at": 1798374028.1446397,
+        "last_monitor_at": 1798374120.006295,
+        "updated_at": 1798374028.1446397,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -47,11 +47,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1798373130.6205301,
+        "last_cycle_at": 1798374028.1446397,
         "last_stock_cycle_at": 1798134320.4315279,
-        "last_crypto_cycle_at": 1798373130.6205301,
-        "last_monitor_at": 1798373220.0066342,
-        "updated_at": 1798373130.6205301,
+        "last_crypto_cycle_at": 1798374028.1446397,
+        "last_monitor_at": 1798374120.006295,
+        "updated_at": 1798374028.1446397,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -75,11 +75,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1798373130.6205301,
+        "last_cycle_at": 1798374028.1446397,
         "last_stock_cycle_at": 1798134320.4315279,
-        "last_crypto_cycle_at": 1798373130.6205301,
-        "last_monitor_at": 1798373220.0066342,
-        "updated_at": 1798373130.6205301,
+        "last_crypto_cycle_at": 1798374028.1446397,
+        "last_monitor_at": 1798374120.006295,
+        "updated_at": 1798374028.1446397,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -103,11 +103,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1798373130.6205301,
+        "last_cycle_at": 1798374028.1446397,
         "last_stock_cycle_at": 1798134320.4315279,
-        "last_crypto_cycle_at": 1798373130.6205301,
-        "last_monitor_at": 1798373220.0066342,
-        "updated_at": 1798373130.6205301,
+        "last_crypto_cycle_at": 1798374028.1446397,
+        "last_monitor_at": 1798374120.006295,
+        "updated_at": 1798374028.1446397,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -131,11 +131,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1798373130.6205301,
+        "last_cycle_at": 1798374028.1446397,
         "last_stock_cycle_at": 1798134320.4315279,
-        "last_crypto_cycle_at": 1798373130.6205301,
-        "last_monitor_at": 1798373220.0066342,
-        "updated_at": 1798373130.6205301,
+        "last_crypto_cycle_at": 1798374028.1446397,
+        "last_monitor_at": 1798374120.006295,
+        "updated_at": 1798374028.1446397,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -159,11 +159,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 4,
-        "last_cycle_at": 1798373130.6205301,
+        "last_cycle_at": 1798374028.1446397,
         "last_stock_cycle_at": 1798134320.4315279,
-        "last_crypto_cycle_at": 1798373130.6205301,
-        "last_monitor_at": 1798373220.0066342,
-        "updated_at": 1798373130.6205301,
+        "last_crypto_cycle_at": 1798374028.1446397,
+        "last_monitor_at": 1798374120.006295,
+        "updated_at": 1798374028.1446397,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -3633,7 +3633,7 @@
         "invested_eur": 73.38,
         "open_positions": 1,
         "cumulative_pnl_eur": -8.55,
-        "updated_at": 1798373220.0131545
+        "updated_at": 1798374120.013675
       },
       {
         "bot_id": "qullamaggie",
@@ -3643,7 +3643,7 @@
         "invested_eur": 185.93,
         "open_positions": 3,
         "cumulative_pnl_eur": -4.32,
-        "updated_at": 1798373220.013339
+        "updated_at": 1798374120.0138507
       },
       {
         "bot_id": "institucional",
@@ -3653,7 +3653,7 @@
         "invested_eur": 399.11,
         "open_positions": 7,
         "cumulative_pnl_eur": -0.04,
-        "updated_at": 1798373220.0134706
+        "updated_at": 1798374120.0140429
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -3663,7 +3663,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": -13.01,
-        "updated_at": 1798373220.0135229
+        "updated_at": 1798374120.0141547
       },
       {
         "bot_id": "connors_rsi2",
@@ -3673,7 +3673,7 @@
         "invested_eur": 288.76,
         "open_positions": 2,
         "cumulative_pnl_eur": -1.49,
-        "updated_at": 1798373220.013596
+        "updated_at": 1798374120.0143678
       },
       {
         "bot_id": "turtle_pyramid",
@@ -3683,70 +3683,10 @@
         "invested_eur": 1064.59,
         "open_positions": 4,
         "cumulative_pnl_eur": 64.59,
-        "updated_at": 1798373220.013686
+        "updated_at": 1798374120.0145075
       }
     ],
     "bot_decision_log": [
-      {
-        "id": 23589,
-        "bot_id": "weinstein_squeeze",
-        "ticker": "SUI-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Weinstein Stage 4 (Stage 4 — Queda (Markdown)) — proibido comprar em distribuição/queda.",
-        "macro_regime": "AMARELO",
-        "price": 0.5713,
-        "pivot_price": null,
-        "technical_stop_pct": null,
-        "vcp_score": 29.6,
-        "details_json": "{}",
-        "created_at": 1798311932.7246726
-      },
-      {
-        "id": 23590,
-        "bot_id": "weinstein_squeeze",
-        "ticker": "APT-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Weinstein Stage 4 (Stage 4 — Queda (Markdown)) — proibido comprar em distribuição/queda.",
-        "macro_regime": "AMARELO",
-        "price": 0.3433,
-        "pivot_price": null,
-        "technical_stop_pct": null,
-        "vcp_score": 27.0,
-        "details_json": "{}",
-        "created_at": 1798311932.735183
-      },
-      {
-        "id": 23591,
-        "bot_id": "weinstein_squeeze",
-        "ticker": "OP-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Weinstein Stage 4 (Stage 4 — Queda (Markdown)) — proibido comprar em distribuição/queda.",
-        "macro_regime": "AMARELO",
-        "price": 0.0637,
-        "pivot_price": null,
-        "technical_stop_pct": null,
-        "vcp_score": 29.2,
-        "details_json": "{}",
-        "created_at": 1798311932.7452354
-      },
-      {
-        "id": 23592,
-        "bot_id": "weinstein_squeeze",
-        "ticker": "ADA-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Weinstein Stage 4 (Stage 4 — Queda (Markdown)) — proibido comprar em distribuição/queda.",
-        "macro_regime": "AMARELO",
-        "price": 0.1276,
-        "pivot_price": null,
-        "technical_stop_pct": null,
-        "vcp_score": 25.5,
-        "details_json": "{}",
-        "created_at": 1798311932.7554023
-      },
       {
         "id": 23593,
         "bot_id": "weinstein_squeeze",
@@ -15686,6 +15626,66 @@
         "vcp_score": 49.3,
         "details_json": "{}",
         "created_at": 1798373137.5332863
+      },
+      {
+        "id": 24389,
+        "bot_id": "weinstein_squeeze",
+        "ticker": "PEPE-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Mansfield RS em deterioração (+52.49 < há 5d +60.02).",
+        "macro_regime": "AMARELO",
+        "price": 4e-06,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": 67.0,
+        "details_json": "{}",
+        "created_at": 1798374029.9328802
+      },
+      {
+        "id": 24390,
+        "bot_id": "connors_rsi2",
+        "ticker": "DOT-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Bloqueio Tendência Longa (Stage 4): Preço 0.540000 <= SMA 200 (0.876330) com RSI(2)=5.9.",
+        "macro_regime": "AMARELO",
+        "price": 0.54,
+        "pivot_price": 0.5522,
+        "technical_stop_pct": null,
+        "vcp_score": 26.9,
+        "details_json": "{}",
+        "created_at": 1798374030.528356
+      },
+      {
+        "id": 24391,
+        "bot_id": "turtle_pyramid",
+        "ticker": "UNI-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Saldo disponível insuficiente (0.00€) para 1 Unidade Turtle (mín. 10,00€).",
+        "macro_regime": "AMARELO",
+        "price": 4.662,
+        "pivot_price": 4.62,
+        "technical_stop_pct": 14.58,
+        "vcp_score": 57.0,
+        "details_json": "{}",
+        "created_at": 1798374031.3328648
+      },
+      {
+        "id": 24392,
+        "bot_id": "turtle_pyramid",
+        "ticker": "TRX-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Saldo disponível insuficiente (0.00€) para 1 Unidade Turtle (mín. 10,00€).",
+        "macro_regime": "AMARELO",
+        "price": 0.2876,
+        "pivot_price": 0.2873,
+        "technical_stop_pct": 3.31,
+        "vcp_score": 49.3,
+        "details_json": "{}",
+        "created_at": 1798374031.4202557
       }
     ],
     "paper_positions": [
@@ -16270,7 +16270,7 @@
       {
         "key": "last_macro_regime",
         "value": "CAUTELA",
-        "updated_at": 1798373122.1406085
+        "updated_at": 1798374019.5060039
       }
     ]
   }
