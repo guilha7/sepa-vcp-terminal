@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-29T05:26:47.310758+00:00",
-  "content_hash": "a1f907d04600d2e07b51d5bfcb791e94554d608de6452103a48f1d72a60ea5a0",
+  "exported_at_utc": "2026-12-29T05:41:47.233327+00:00",
+  "content_hash": "18b0503df823a29c972d17df1cf4acdbcc610f495b32cb5296e501ab8f570a4f",
   "tables": {
     "bot_config": [
       {
@@ -19,11 +19,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1798521631.8132472,
+        "last_cycle_at": 1798522531.111708,
         "last_stock_cycle_at": 1798490722.224037,
-        "last_crypto_cycle_at": 1798521631.8132472,
-        "last_monitor_at": 1798521720.005877,
-        "updated_at": 1798521720.005877,
+        "last_crypto_cycle_at": 1798522531.111708,
+        "last_monitor_at": 1798522620.0072136,
+        "updated_at": 1798522620.0072136,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -47,11 +47,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1798521631.8132472,
+        "last_cycle_at": 1798522531.111708,
         "last_stock_cycle_at": 1798490722.224037,
-        "last_crypto_cycle_at": 1798521631.8132472,
-        "last_monitor_at": 1798521720.005877,
-        "updated_at": 1798521720.005877,
+        "last_crypto_cycle_at": 1798522531.111708,
+        "last_monitor_at": 1798522620.0072136,
+        "updated_at": 1798522620.0072136,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -75,11 +75,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1798521631.8132472,
+        "last_cycle_at": 1798522531.111708,
         "last_stock_cycle_at": 1798490722.224037,
-        "last_crypto_cycle_at": 1798521631.8132472,
-        "last_monitor_at": 1798521720.005877,
-        "updated_at": 1798521720.005877,
+        "last_crypto_cycle_at": 1798522531.111708,
+        "last_monitor_at": 1798522620.0072136,
+        "updated_at": 1798522620.0072136,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -103,11 +103,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1798521631.8132472,
+        "last_cycle_at": 1798522531.111708,
         "last_stock_cycle_at": 1798490722.224037,
-        "last_crypto_cycle_at": 1798521631.8132472,
-        "last_monitor_at": 1798521720.005877,
-        "updated_at": 1798521720.005877,
+        "last_crypto_cycle_at": 1798522531.111708,
+        "last_monitor_at": 1798522620.0072136,
+        "updated_at": 1798522620.0072136,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -131,11 +131,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 3,
-        "last_cycle_at": 1798521631.8132472,
+        "last_cycle_at": 1798522531.111708,
         "last_stock_cycle_at": 1798490722.224037,
-        "last_crypto_cycle_at": 1798521631.8132472,
-        "last_monitor_at": 1798521720.005877,
-        "updated_at": 1798521720.005877,
+        "last_crypto_cycle_at": 1798522531.111708,
+        "last_monitor_at": 1798522620.0072136,
+        "updated_at": 1798522620.0072136,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -159,11 +159,11 @@
         "allow_red_macro_test_mode": 0,
         "max_positions_per_sector": 2,
         "max_crypto_positions": 4,
-        "last_cycle_at": 1798521631.8132472,
+        "last_cycle_at": 1798522531.111708,
         "last_stock_cycle_at": 1798490722.224037,
-        "last_crypto_cycle_at": 1798521631.8132472,
-        "last_monitor_at": 1798521720.005877,
-        "updated_at": 1798521720.005877,
+        "last_crypto_cycle_at": 1798522531.111708,
+        "last_monitor_at": 1798522620.0072136,
+        "updated_at": 1798522620.0072136,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -1154,7 +1154,7 @@
         "entry_reason": "Pânico RSI(2)=5.1 (<8), -1.5% abaixo SMA 5 (0.00000381) e +5.4% acima SMA 200 (0.00000356). Stop catástrofe 0.00000330 (-12.0%). Ranking 66.3/100.",
         "entry_snapshot_json": "{\"bot_id\": \"connors_rsi2\", \"setup_type\": \"RSI2_PANIC\", \"ticker\": \"PEPE-USD\", \"asset_type\": \"crypto\", \"sector\": \"Criptomoedas\", \"sector_rank\": null, \"score\": 44.0, \"priority_score\": 66.35, \"priority_breakdown\": {\"rsi2_depth_pts\": 32.55, \"sma5_dist_pts\": 3.8, \"sma200_margin_pts\": 15.0, \"rs_liquidity_pts\": 15.0}, \"rsi2\": 5.08, \"rsi2_threshold\": 8.0, \"sma5\": 3.808e-06, \"sma200\": 3.5567e-06, \"dist_sma5_pct\": -1.52, \"dist_sma200_pct\": 5.43, \"ret_1d_pct\": -0.27, \"ret_2d_pct\": -0.27, \"ret_3d_pct\": -2.6, \"connors_pure_no_stop\": false, \"catastrophe_stop_pct\": 12.0, \"max_hold_days\": 0, \"rs_rating\": 99, \"vader_score\": 0.307, \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.307, \"positive\": 5, \"neutral\": 1, \"negative\": 2, \"total\": 8}, \"top_headlines\": [\"How Often Has Pepe Doubled After Losing More Than Half Its Value? - 24/7 Wall St.\", \"Prediction: What Would It Take for Trump\\u2019s Meme Coin to Return to $5? - 24/7 Wall St.\", \"We Asked 3 AI Models What 100 Million Shiba Inu or 80 Million Pepe Could Be Worth in 2030 - 24/7 Wall St.\"], \"macro_regime\": \"AMARELO\", \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
         "opened_at": 1798508119.8178494,
-        "updated_at": 1798521720.005877,
+        "updated_at": 1798522620.0072136,
         "pyramid_units": 1,
         "max_pyramid_units": 1,
         "entry_atr": 0.0,
@@ -3977,7 +3977,7 @@
         "invested_eur": 75.23,
         "open_positions": 1,
         "cumulative_pnl_eur": -6.7,
-        "updated_at": 1798521720.3132665
+        "updated_at": 1798522620.3206189
       },
       {
         "bot_id": "qullamaggie",
@@ -3987,7 +3987,7 @@
         "invested_eur": 253.96,
         "open_positions": 4,
         "cumulative_pnl_eur": -6.96,
-        "updated_at": 1798521720.3136153
+        "updated_at": 1798522620.320865
       },
       {
         "bot_id": "institucional",
@@ -3997,7 +3997,7 @@
         "invested_eur": 360.45,
         "open_positions": 6,
         "cumulative_pnl_eur": -3.74,
-        "updated_at": 1798521720.3137684
+        "updated_at": 1798522620.3210623
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -4007,7 +4007,7 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": -13.01,
-        "updated_at": 1798521720.3138254
+        "updated_at": 1798522620.3211458
       },
       {
         "bot_id": "connors_rsi2",
@@ -4017,7 +4017,7 @@
         "invested_eur": 843.86,
         "open_positions": 6,
         "cumulative_pnl_eur": -13.47,
-        "updated_at": 1798521720.3139307
+        "updated_at": 1798522620.3213317
       },
       {
         "bot_id": "turtle_pyramid",
@@ -4027,100 +4027,10 @@
         "invested_eur": 1063.56,
         "open_positions": 4,
         "cumulative_pnl_eur": 63.56,
-        "updated_at": 1798521720.3140244
+        "updated_at": 1798522620.3214927
       }
     ],
     "bot_decision_log": [
-      {
-        "id": 27985,
-        "bot_id": "connors_rsi2",
-        "ticker": "LINK-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Bloqueio Tendência Longa (Stage 4): Preço 7.4500 <= SMA 200 (9.8708) com RSI(2)=5.4.",
-        "macro_regime": "AMARELO",
-        "price": 7.45,
-        "pivot_price": 7.7716,
-        "technical_stop_pct": null,
-        "vcp_score": 41.8,
-        "details_json": "{}",
-        "created_at": 1798489231.0210807
-      },
-      {
-        "id": 27986,
-        "bot_id": "connors_rsi2",
-        "ticker": "INJ-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Bloqueio Tendência Longa (Stage 4): Preço 4.8950 <= SMA 200 (5.9419) com RSI(2)=8.0.",
-        "macro_regime": "AMARELO",
-        "price": 4.895,
-        "pivot_price": 5.1194,
-        "technical_stop_pct": null,
-        "vcp_score": 41.5,
-        "details_json": "{}",
-        "created_at": 1798489231.0404627
-      },
-      {
-        "id": 27987,
-        "bot_id": "connors_rsi2",
-        "ticker": "ICP-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Bloqueio Tendência Longa (Stage 4): Preço 1.3670 <= SMA 200 (2.3468) com RSI(2)=7.0.",
-        "macro_regime": "AMARELO",
-        "price": 1.367,
-        "pivot_price": 1.4252,
-        "technical_stop_pct": null,
-        "vcp_score": 28.0,
-        "details_json": "{}",
-        "created_at": 1798489231.0580926
-      },
-      {
-        "id": 27988,
-        "bot_id": "connors_rsi2",
-        "ticker": "SUI-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Bloqueio Tendência Longa (Stage 4): Preço 0.547000 <= SMA 200 (0.781019) com RSI(2)=5.8.",
-        "macro_regime": "AMARELO",
-        "price": 0.547,
-        "pivot_price": 0.57078,
-        "technical_stop_pct": null,
-        "vcp_score": 36.4,
-        "details_json": "{}",
-        "created_at": 1798489231.3225048
-      },
-      {
-        "id": 27989,
-        "bot_id": "connors_rsi2",
-        "ticker": "AVAX-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Bloqueio Tendência Longa (Stage 4): Preço 5.5780 <= SMA 200 (7.5008) com RSI(2)=4.8.",
-        "macro_regime": "AMARELO",
-        "price": 5.578,
-        "pivot_price": 5.7914,
-        "technical_stop_pct": null,
-        "vcp_score": 30.6,
-        "details_json": "{}",
-        "created_at": 1798489231.3430717
-      },
-      {
-        "id": 27990,
-        "bot_id": "connors_rsi2",
-        "ticker": "RENDER-USD",
-        "asset_type": "crypto",
-        "decision": "REJECTED",
-        "reason": "Bloqueio Tendência Longa (Stage 4): Preço 0.977000 <= SMA 200 (1.4964) com RSI(2)=4.7.",
-        "macro_regime": "AMARELO",
-        "price": 0.977,
-        "pivot_price": 1.0224,
-        "technical_stop_pct": null,
-        "vcp_score": 30.1,
-        "details_json": "{}",
-        "created_at": 1798489231.4268599
-      },
       {
         "id": 27991,
         "bot_id": "connors_rsi2",
@@ -16030,6 +15940,96 @@
         "vcp_score": 58.0,
         "details_json": "{}",
         "created_at": 1798521635.5228574
+      },
+      {
+        "id": 28785,
+        "bot_id": "qullamaggie",
+        "ticker": "SHIB-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "ADR% insuficiente (< 5%: 4.38%).",
+        "macro_regime": "AMARELO",
+        "price": 3.12e-06,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": 29.2,
+        "details_json": "{}",
+        "created_at": 1798522531.4217916
+      },
+      {
+        "id": 28786,
+        "bot_id": "qullamaggie",
+        "ticker": "AVAX-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "ADR% insuficiente (< 5%: 4.67%).",
+        "macro_regime": "AMARELO",
+        "price": 5.666,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": 30.6,
+        "details_json": "{}",
+        "created_at": 1798522531.7171795
+      },
+      {
+        "id": 28787,
+        "bot_id": "qullamaggie",
+        "ticker": "BNB-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "ADR% insuficiente (< 5%: 3.69%).",
+        "macro_regime": "AMARELO",
+        "price": 463.8,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": 30.5,
+        "details_json": "{}",
+        "created_at": 1798522532.1089578
+      },
+      {
+        "id": 28788,
+        "bot_id": "qullamaggie",
+        "ticker": "ATOM-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "ADR% insuficiente (< 5%: 4.67%).",
+        "macro_regime": "AMARELO",
+        "price": 0.913,
+        "pivot_price": null,
+        "technical_stop_pct": null,
+        "vcp_score": 28.7,
+        "details_json": "{}",
+        "created_at": 1798522532.2228463
+      },
+      {
+        "id": 28789,
+        "bot_id": "connors_rsi2",
+        "ticker": "LTC-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Bloqueio Tendência Longa (Stage 4): Preço 39.7000 <= SMA 200 (49.3612) com RSI(2)=1.5.",
+        "macro_regime": "AMARELO",
+        "price": 39.7,
+        "pivot_price": 41.166,
+        "technical_stop_pct": null,
+        "vcp_score": 24.6,
+        "details_json": "{}",
+        "created_at": 1798522534.0204358
+      },
+      {
+        "id": 28790,
+        "bot_id": "turtle_pyramid",
+        "ticker": "UNI-USD",
+        "asset_type": "crypto",
+        "decision": "REJECTED",
+        "reason": "Saldo disponível insuficiente (0.00€) para 1 Unidade Turtle (mín. 10,00€).",
+        "macro_regime": "AMARELO",
+        "price": 4.765,
+        "pivot_price": 4.739,
+        "technical_stop_pct": 14.02,
+        "vcp_score": 58.0,
+        "details_json": "{}",
+        "created_at": 1798522535.817945
       }
     ],
     "paper_positions": [
@@ -16614,7 +16614,7 @@
       {
         "key": "last_macro_regime",
         "value": "CAUTELA",
-        "updated_at": 1798521856.8108647
+        "updated_at": 1798522755.9258711
       }
     ]
   }
