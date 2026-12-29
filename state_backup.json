@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-29T01:35:26.109046+00:00",
-  "content_hash": "5596d2fa7c26ec7b8330ddfad6fb3cfe7bcd2d6da46d55e8bc19a436d82b6f65",
+  "exported_at_utc": "2026-12-29T01:41:47.233228+00:00",
+  "content_hash": "5663ba5d8a84207b031eed8031fc7432536f77a03221ff450fe23636649c04ae",
   "tables": {
     "bot_config": [
       {
@@ -22,8 +22,8 @@
         "last_cycle_at": 1798508114.7182815,
         "last_stock_cycle_at": 1798490722.224037,
         "last_crypto_cycle_at": 1798508114.7182815,
-        "last_monitor_at": 1798508100.005969,
-        "updated_at": 1798508114.7182815,
+        "last_monitor_at": 1798508220.006145,
+        "updated_at": 1798508220.006145,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -50,8 +50,8 @@
         "last_cycle_at": 1798508114.7182815,
         "last_stock_cycle_at": 1798490722.224037,
         "last_crypto_cycle_at": 1798508114.7182815,
-        "last_monitor_at": 1798508100.005969,
-        "updated_at": 1798508114.7182815,
+        "last_monitor_at": 1798508220.006145,
+        "updated_at": 1798508220.006145,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -78,8 +78,8 @@
         "last_cycle_at": 1798508114.7182815,
         "last_stock_cycle_at": 1798490722.224037,
         "last_crypto_cycle_at": 1798508114.7182815,
-        "last_monitor_at": 1798508100.005969,
-        "updated_at": 1798508114.7182815,
+        "last_monitor_at": 1798508220.006145,
+        "updated_at": 1798508220.006145,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -106,8 +106,8 @@
         "last_cycle_at": 1798508114.7182815,
         "last_stock_cycle_at": 1798490722.224037,
         "last_crypto_cycle_at": 1798508114.7182815,
-        "last_monitor_at": 1798508100.005969,
-        "updated_at": 1798508114.7182815,
+        "last_monitor_at": 1798508220.006145,
+        "updated_at": 1798508220.006145,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -134,8 +134,8 @@
         "last_cycle_at": 1798508114.7182815,
         "last_stock_cycle_at": 1798490722.224037,
         "last_crypto_cycle_at": 1798508114.7182815,
-        "last_monitor_at": 1798508100.005969,
-        "updated_at": 1798508119.8178494,
+        "last_monitor_at": 1798508220.006145,
+        "updated_at": 1798508220.006145,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -162,8 +162,8 @@
         "last_cycle_at": 1798508114.7182815,
         "last_stock_cycle_at": 1798490722.224037,
         "last_crypto_cycle_at": 1798508114.7182815,
-        "last_monitor_at": 1798508100.005969,
-        "updated_at": 1798508114.7182815,
+        "last_monitor_at": 1798508220.006145,
+        "updated_at": 1798508220.006145,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -1133,20 +1133,20 @@
         "current_stop_price": 3.3049e-06,
         "initial_risk_pct": 12.0,
         "initial_risk_eur": 37.46,
-        "target_2r_price": 4e-06,
-        "current_price": 3.75e-06,
+        "target_2r_price": 3.806e-06,
+        "current_price": 3.74e-06,
         "partial_2r_taken": 0,
         "partial_2r_price": null,
         "partial_2r_pnl_eur": 0.0,
         "partial_2r_proceeds_eur": 0.0,
         "partial_2r_at": null,
         "breakeven_price": 4e-06,
-        "trailing_ma_value": 3.808e-06,
+        "trailing_ma_value": 3.806e-06,
         "hold_8w_rule_active": 0,
         "consecutive_ma_closes_below": 0,
         "last_trailing_check_date": "",
-        "unrealized_pnl_eur": 0.0,
-        "unrealized_pnl_pct": 0.0,
+        "unrealized_pnl_eur": -0.79,
+        "unrealized_pnl_pct": -0.56,
         "vcp_score": 44.0,
         "priority_score": 66.35,
         "sector": "Criptomoedas",
@@ -1154,7 +1154,7 @@
         "entry_reason": "Pânico RSI(2)=5.1 (<8), -1.5% abaixo SMA 5 (0.00000381) e +5.4% acima SMA 200 (0.00000356). Stop catástrofe 0.00000330 (-12.0%). Ranking 66.3/100.",
         "entry_snapshot_json": "{\"bot_id\": \"connors_rsi2\", \"setup_type\": \"RSI2_PANIC\", \"ticker\": \"PEPE-USD\", \"asset_type\": \"crypto\", \"sector\": \"Criptomoedas\", \"sector_rank\": null, \"score\": 44.0, \"priority_score\": 66.35, \"priority_breakdown\": {\"rsi2_depth_pts\": 32.55, \"sma5_dist_pts\": 3.8, \"sma200_margin_pts\": 15.0, \"rs_liquidity_pts\": 15.0}, \"rsi2\": 5.08, \"rsi2_threshold\": 8.0, \"sma5\": 3.808e-06, \"sma200\": 3.5567e-06, \"dist_sma5_pct\": -1.52, \"dist_sma200_pct\": 5.43, \"ret_1d_pct\": -0.27, \"ret_2d_pct\": -0.27, \"ret_3d_pct\": -2.6, \"connors_pure_no_stop\": false, \"catastrophe_stop_pct\": 12.0, \"max_hold_days\": 0, \"rs_rating\": 99, \"vader_score\": 0.307, \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.307, \"positive\": 5, \"neutral\": 1, \"negative\": 2, \"total\": 8}, \"top_headlines\": [\"How Often Has Pepe Doubled After Losing More Than Half Its Value? - 24/7 Wall St.\", \"Prediction: What Would It Take for Trump\\u2019s Meme Coin to Return to $5? - 24/7 Wall St.\", \"We Asked 3 AI Models What 100 Million Shiba Inu or 80 Million Pepe Could Be Worth in 2030 - 24/7 Wall St.\"], \"macro_regime\": \"AMARELO\", \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
         "opened_at": 1798508119.8178494,
-        "updated_at": 1798508119.8178494,
+        "updated_at": 1798508220.006145,
         "pyramid_units": 1,
         "max_pyramid_units": 1,
         "entry_atr": 0.0,
@@ -3977,7 +3977,7 @@
         "invested_eur": 75.23,
         "open_positions": 1,
         "cumulative_pnl_eur": -6.7,
-        "updated_at": 1798508100.01298
+        "updated_at": 1798508221.0127594
       },
       {
         "bot_id": "qullamaggie",
@@ -3987,7 +3987,7 @@
         "invested_eur": 253.96,
         "open_positions": 4,
         "cumulative_pnl_eur": -6.96,
-        "updated_at": 1798508100.0132327
+        "updated_at": 1798508221.012938
       },
       {
         "bot_id": "institucional",
@@ -3997,7 +3997,7 @@
         "invested_eur": 360.45,
         "open_positions": 6,
         "cumulative_pnl_eur": -3.74,
-        "updated_at": 1798508100.0133538
+        "updated_at": 1798508221.0131197
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -4007,17 +4007,17 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": -13.01,
-        "updated_at": 1798508100.0134566
+        "updated_at": 1798508221.013201
       },
       {
         "bot_id": "connors_rsi2",
         "date": "2026-12-29",
-        "equity_eur": 984.66,
+        "equity_eur": 984.29,
         "cash_eur": 142.67,
-        "invested_eur": 841.99,
+        "invested_eur": 841.62,
         "open_positions": 6,
-        "cumulative_pnl_eur": -15.34,
-        "updated_at": 1798508119.818408
+        "cumulative_pnl_eur": -15.71,
+        "updated_at": 1798508221.013308
       },
       {
         "bot_id": "turtle_pyramid",
@@ -4027,7 +4027,7 @@
         "invested_eur": 1063.56,
         "open_positions": 4,
         "cumulative_pnl_eur": 63.56,
-        "updated_at": 1798508100.013653
+        "updated_at": 1798508221.0134315
       }
     ],
     "bot_decision_log": [
@@ -16614,7 +16614,7 @@
       {
         "key": "last_macro_regime",
         "value": "CAUTELA",
-        "updated_at": 1798507641.8295953
+        "updated_at": 1798508358.2192214
       }
     ]
   }
