@@ -5,23 +5,47 @@ from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
 
-from app.services.market_clock import NY_TZ, get_session_progress_ratio
+from app.services.market_clock import LISBON_TZ, NY_TZ, get_session_progress_ratio
 from app.services.market_data import get_ohlcv, is_crypto_ticker
 
-# Mapping Yahoo Finance sector names -> liquid US Sector SPDR ETFs (already cached by Macro module)
+# Mapping Yahoo Finance & TradingView sector names -> liquid US Sector SPDR ETFs (already cached by Macro module)
 SECTOR_TO_ETF: dict[str, tuple[str, str]] = {
     "technology": ("XLK", "Tecnologia"),
+    "information technology": ("XLK", "Tecnologia"),
+    "technology services": ("XLK", "Tecnologia"),
+    "electronic technology": ("XLK", "Tecnologia"),
     "financial services": ("XLF", "Financeiro"),
     "financial": ("XLF", "Financeiro"),
+    "finance": ("XLF", "Financeiro"),
     "healthcare": ("XLV", "Saúde"),
+    "health care": ("XLV", "Saúde"),
+    "health technology": ("XLV", "Saúde"),
+    "health services": ("XLV", "Saúde"),
     "energy": ("XLE", "Energia"),
+    "energy minerals": ("XLE", "Energia"),
     "consumer cyclical": ("XLY", "Consumo Discricionário"),
+    "consumer discretionary": ("XLY", "Consumo Discricionário"),
+    "retail trade": ("XLY", "Consumo Discricionário"),
+    "consumer services": ("XLY", "Consumo Discricionário"),
+    "consumer durables": ("XLY", "Consumo Discricionário"),
     "consumer defensive": ("XLP", "Consumo Básico"),
+    "consumer staples": ("XLP", "Consumo Básico"),
+    "consumer non-durables": ("XLP", "Consumo Básico"),
     "industrials": ("XLI", "Indústria"),
+    "industrial": ("XLI", "Indústria"),
+    "producer manufacturing": ("XLI", "Indústria"),
+    "industrial services": ("XLI", "Indústria"),
+    "transportation": ("XLI", "Indústria"),
+    "distribution services": ("XLI", "Indústria"),
+    "commercial services": ("XLI", "Indústria"),
     "basic materials": ("XLB", "Materiais"),
+    "materials": ("XLB", "Materiais"),
+    "process industries": ("XLB", "Materiais"),
+    "non-energy minerals": ("XLB", "Materiais"),
     "utilities": ("XLU", "Utilities"),
     "real estate": ("XLRE", "Imobiliário"),
     "communication services": ("XLC", "Comunicações"),
+    "communications": ("XLC", "Comunicações"),
 }
 
 EU_SUFFIXES = (".LS", ".DE", ".PA", ".AS", ".MC", ".MI", ".L", ".SW", ".ST")
@@ -66,6 +90,13 @@ def _first_friday(year: int, month: int) -> date:
     return res
 
 
+def _et_to_lisbon_label(d: date, hour_et: int, minute_et: int) -> str:
+    """Converts a US ET release time on date `d` to exact Europe/Lisbon time (immune to March/Oct DST drift)."""
+    dt_ny = datetime(d.year, d.month, d.day, hour_et, minute_et, tzinfo=NY_TZ)
+    dt_pt = dt_ny.astimezone(LISBON_TZ)
+    return f"{dt_pt.strftime('%H:%M')} Lisboa"
+
+
 def get_upcoming_macro_events(
     reference_date: Optional[date] = None,
     window_days: int = 2,
@@ -74,7 +105,7 @@ def get_upcoming_macro_events(
     Returns high-impact US macro events (FOMC, CPI, NFP Payrolls) happening within `window_days` (default <= 48h).
     Zero network dependencies — completely silent on normal trading days.
     """
-    today = reference_date or datetime.now(timezone.utc).date()
+    today = reference_date or datetime.now(NY_TZ).date()
     events: list[dict[str, Any]] = []
 
     for ds in OFFICIAL_FOMC_DATES:
@@ -84,7 +115,7 @@ def get_upcoming_macro_events(
                 "date": ds,
                 "code": "FOMC",
                 "title": "Decisão de Juros Fed (FOMC)",
-                "time_pt": "19:00 Lisboa",
+                "time_pt": _et_to_lisbon_label(d, 14, 0),
                 "impact": "ALTO",
                 "days_away": (d - today).days,
             }
@@ -97,7 +128,7 @@ def get_upcoming_macro_events(
                 "date": ds,
                 "code": "CPI",
                 "title": "Inflação EUA (CPI)",
-                "time_pt": "13:30 Lisboa",
+                "time_pt": _et_to_lisbon_label(d, 8, 30),
                 "impact": "ALTO",
                 "days_away": (d - today).days,
             }
@@ -112,7 +143,7 @@ def get_upcoming_macro_events(
                     "date": d.isoformat(),
                     "code": "NFP",
                     "title": "Emprego EUA (Payrolls / NFP)",
-                    "time_pt": "13:30 Lisboa",
+                    "time_pt": _et_to_lisbon_label(d, 8, 30),
                     "impact": "ALTO",
                     "days_away": (d - today).days,
                 }

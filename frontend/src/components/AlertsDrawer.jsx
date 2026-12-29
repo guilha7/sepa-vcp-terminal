@@ -62,9 +62,13 @@ export function AlertsDrawer({ open, onClose, prefillAlert, onClearPrefill, onAl
   if (!open) return null
 
   const handleMarkRead = async () => {
-    await api.markAlertsRead()
-    await load()
-    onAlertsChanged?.()
+    try {
+      await api.markAlertsRead()
+      await load()
+      onAlertsChanged?.()
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Erro ao marcar alertas como lidos.' })
+    }
   }
 
   const handleCreatePriceAlert = async (e) => {
@@ -104,8 +108,12 @@ export function AlertsDrawer({ open, onClose, prefillAlert, onClearPrefill, onAl
   }
 
   const handleDeletePriceAlert = async (id) => {
-    await api.deletePriceAlert(id)
-    await load()
+    try {
+      await api.deletePriceAlert(id)
+      await load()
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Erro ao remover alerta de preço.' })
+    }
   }
 
   const handleExportToCloud = async () => {
@@ -122,17 +130,21 @@ export function AlertsDrawer({ open, onClose, prefillAlert, onClearPrefill, onAl
 
   const handleSaveChannels = async (e) => {
     e.preventDefault()
-    const payload = {}
-    if (tgToken.trim()) payload.telegram_bot_token = tgToken.trim()
-    if (tgChat.trim()) payload.telegram_chat_id = tgChat.trim()
-    if (discordUrl.trim()) payload.discord_webhook_url = discordUrl.trim()
-    await api.updateAlertChannels(payload)
-    setTgToken('')
-    setTgChat('')
-    setDiscordUrl('')
-    setFeedback({ type: 'success', text: 'Canais de notificação guardados em SQLite!' })
-    await load()
-    onAlertsChanged?.()
+    try {
+      const payload = {}
+      if (tgToken.trim()) payload.telegram_bot_token = tgToken.trim()
+      if (tgChat.trim()) payload.telegram_chat_id = tgChat.trim()
+      if (discordUrl.trim()) payload.discord_webhook_url = discordUrl.trim()
+      await api.updateAlertChannels(payload)
+      setTgToken('')
+      setTgChat('')
+      setDiscordUrl('')
+      setFeedback({ type: 'success', text: 'Canais de notificação guardados em SQLite!' })
+      await load()
+      onAlertsChanged?.()
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Erro ao guardar canais de notificação.' })
+    }
   }
 
   const handleSendMorningBriefing = async () => {

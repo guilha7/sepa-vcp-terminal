@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, getStoredUserName } from './services/api'
 import { loadUserPrefs, saveUserPrefs, toggleFavoriteTicker } from './services/userPrefs'
 import { Layout } from './components/Layout'
@@ -107,12 +107,19 @@ export default function App() {
     })
   }
 
+  const healthFailStreakRef = useRef(0)
+
   const fetchHealth = useCallback(async () => {
     try {
       const res = await api.getHealth()
+      healthFailStreakRef.current = 0
       setHealth(res)
     } catch {
-      setHealth(null)
+      healthFailStreakRef.current += 1
+      // Require 2 consecutive failures before flashing OFFLINE to absorb transient Render latency
+      if (healthFailStreakRef.current >= 2) {
+        setHealth(null)
+      }
     }
   }, [])
 

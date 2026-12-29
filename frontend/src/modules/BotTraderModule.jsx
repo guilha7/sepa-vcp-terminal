@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Activity,
   AlertTriangle,
@@ -658,26 +658,32 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
     setTurtleSystemMode(String(cfg.turtle_system_mode || 'S1'))
   }, [])
 
+  const loadReqIdRef = useRef(0)
+
   const loadData = useCallback(
     async (tabId, silent = false) => {
+      const reqId = ++loadReqIdRef.current
       if (!silent) setLoading(true)
       try {
         if (tabId === 'arena') {
           const res = await api.getBotArena()
+          if (reqId !== loadReqIdRef.current) return
           setArena(res)
         } else {
           const [dashRes, arenaRes] = await Promise.all([
             api.getBotDashboard(tabId),
             api.getBotArena(),
           ])
+          if (reqId !== loadReqIdRef.current) return
           setDashboard(dashRes)
           setArena(arenaRes)
           if (!silent) syncFormFromConfig(dashRes.config)
         }
       } catch (err) {
+        if (reqId !== loadReqIdRef.current) return
         setFeedback({ type: 'error', text: err.message || 'Erro ao carregar Arena Bot Trader.' })
       } finally {
-        if (!silent) setLoading(false)
+        if (!silent && reqId === loadReqIdRef.current) setLoading(false)
       }
     },
     [syncFormFromConfig],
@@ -1685,6 +1691,21 @@ export function BotTraderModule({ onOpenXRay, isAdmin = true }) {
                       />
                     </div>
                   )}
+
+                  <div>
+                    <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">
+                      Máx. Posições
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="15"
+                      value={maxPositionsCfg}
+                      onChange={(e) => setMaxPositionsCfg(e.target.value)}
+                      disabled={!isAdmin}
+                      className="w-full px-3 py-1.5 rounded-lg bg-terminal-panel border border-terminal-border text-xs font-mono text-white focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
 
                   <div>
                     <label className="block text-[10px] font-mono uppercase text-slate-400 mb-1">

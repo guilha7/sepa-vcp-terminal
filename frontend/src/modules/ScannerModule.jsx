@@ -203,14 +203,22 @@ export function ScannerModule({
   const handleAddTicker = async (e) => {
     e.preventDefault()
     if (!newTicker.trim()) return
-    await api.addWatchlistTicker(newTicker.trim(), newType)
-    setNewTicker('')
-    loadWatchlist()
+    try {
+      await api.addWatchlistTicker(newTicker.trim(), newType)
+      setNewTicker('')
+      loadWatchlist()
+    } catch (err) {
+      setError(err.message || 'Erro ao adicionar ticker à watchlist.')
+    }
   }
 
   const handleRemoveTicker = async (tk) => {
-    await api.removeWatchlistTicker(tk)
-    loadWatchlist()
+    try {
+      await api.removeWatchlistTicker(tk)
+      loadWatchlist()
+    } catch (err) {
+      setError(err.message || 'Erro ao remover ticker da watchlist.')
+    }
   }
 
   const favoriteSet = useMemo(() => new Set((favorites || []).map((t) => t.toUpperCase())), [favorites])
@@ -238,12 +246,12 @@ export function ScannerModule({
     if (activeStrategy === 'institutional') {
       const ppC = rawItems.filter((i) => i.quant?.pocket_pivot?.detected).length
       const wt3C = rawItems.filter((i) => i.quant?.three_weeks_tight?.detected).length
-      const csC = rawItems.filter((i) => ['A', 'B'].includes(i.quant?.canslim?.grade)).length
+      const csC = rawItems.filter((i) => ['A+', 'A', 'B'].includes(i.quant?.canslim?.grade)).length
       return [
         { k: 'all', l: 'Todos' },
         { k: 'pocket', l: `Pocket Pivot (${ppC})` },
         { k: 'wt3', l: `3 Weeks Tight (${wt3C})` },
-        { k: 'canslim_ab', l: `CAN SLIM A/B (${csC})` },
+        { k: 'canslim_ab', l: `CAN SLIM A+/A/B (${csC})` },
         { k: 'favorites', l: `★ Favoritos (${favoritesInScanCount})` },
       ]
     }
@@ -290,7 +298,7 @@ export function ScannerModule({
       // Institutional filters
       if (stageFilter === 'pocket' && !item.quant?.pocket_pivot?.detected) return false
       if (stageFilter === 'wt3' && !item.quant?.three_weeks_tight?.detected) return false
-      if (stageFilter === 'canslim_ab' && !['A', 'B'].includes(item.quant?.canslim?.grade)) return false
+      if (stageFilter === 'canslim_ab' && !['A+', 'A', 'B'].includes(item.quant?.canslim?.grade)) return false
       // Weinstein & Squeeze filters
       if (stageFilter === 'weinstein_s2' && item.quant?.weinstein?.stage !== 2) return false
       if (stageFilter === 'squeeze_on' && !item.quant?.ttm_squeeze?.squeeze_on) return false

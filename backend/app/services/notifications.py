@@ -1,3 +1,4 @@
+import html
 import logging
 from typing import Any, Optional
 
@@ -73,10 +74,13 @@ class NotificationService:
         cfg = self.get_channel_config()
         sent = {"telegram": False, "discord": False, "errors": []}
 
-        # Telegram Bot API (100% free)
+        # Telegram Bot API (100% free) — HTML mode with proper escaping avoids HTTP 400 on underscores (e.g. SQUEEZE_FIRE)
         if cfg["telegram_bot_token"] and cfg["telegram_chat_id"]:
             icon = "🟢" if level == "success" else ("🔴" if level == "danger" else ("🟡" if level == "warning" else "🔵"))
-            text = f"{icon} *{title}*\n{message}"
+            safe_title = html.escape(str(title or ""))
+            safe_msg = html.escape(str(message or ""))
+            html_text = f"{icon} <b>{safe_title}</b>\n{safe_msg}"
+            plain_text = f"{icon} {title}\n{message}"
             url = f"https://api.telegram.org/bot{cfg['telegram_bot_token']}/sendMessage"
             try:
                 with httpx.Client(timeout=6.0) as client:
@@ -84,13 +88,27 @@ class NotificationService:
                         url,
                         json={
                             "chat_id": cfg["telegram_chat_id"],
-                            "text": text,
-                            "parse_mode": "Markdown",
+                            "text": html_text,
+                            "parse_mode": "HTML",
                             "disable_web_page_preview": True,
                         },
                     )
                     if resp.status_code == 200:
                         sent["telegram"] = True
+                    elif resp.status_code == 400:
+                        # Automatic plain-text fallback if Telegram ever rejects entity formatting
+                        retry = client.post(
+                            url,
+                            json={
+                                "chat_id": cfg["telegram_chat_id"],
+                                "text": plain_text,
+                                "disable_web_page_preview": True,
+                            },
+                        )
+                        if retry.status_code == 200:
+                            sent["telegram"] = True
+                        else:
+                            sent["errors"].append(f"Telegram HTTP {retry.status_code}")
                     else:
                         sent["errors"].append(f"Telegram HTTP {resp.status_code}")
             except Exception as exc:

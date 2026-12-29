@@ -76,7 +76,9 @@ def _fmt_px(val: float) -> str:
         return f"{val:.2f}"
     if val >= 1:
         return f"{val:.4f}"
-    return f"{val:.6f}"
+    if val >= 0.01:
+        return f"{val:.6f}"
+    return f"{val:.8f}"
 
 
 class AutonomousBotTraderService:
@@ -897,7 +899,8 @@ class AutonomousBotTraderService:
                 vol_cache[tk] = float(pv or 0.0)
             proj_vol_val = float(vol_cache[tk])
 
-            bench_tk = "BTC-USD" if atype == "crypto" else "SPY"
+            # BTC-USD is benchmarked against SPY (never against itself, which forces Mansfield RS = 0.0!)
+            bench_tk = "SPY" if (atype != "crypto" or tk == "BTC-USD") else "BTC-USD"
             bench_df = (benchmark_map or {}).get(bench_tk)
 
             q = qualify_candidate_for_bot(
@@ -2046,9 +2049,9 @@ class AutonomousBotTraderService:
                 else:
                     updated_candidates.append(cand)
 
-        # Benchmarks fetched ONCE (cached) for Mansfield RS
+        # Benchmarks fetched ONCE (cached) for Mansfield RS (always include SPY if BTC-USD is present)
         benchmark_map: dict[str, pd.DataFrame] = {}
-        if any((c.get("asset_type") or "stock") == "stock" for c in updated_candidates):
+        if any((c.get("asset_type") or "stock") == "stock" or c.get("ticker") == "BTC-USD" for c in updated_candidates):
             spy_df, _, _ = get_ohlcv("SPY", period="15mo", force_refresh=False)
             if spy_df is not None and not spy_df.empty:
                 benchmark_map["SPY"] = spy_df
@@ -2229,7 +2232,14 @@ class AutonomousBotTraderService:
         clock = get_us_market_session()
         with self.db.connect() as conn:
             equity_eur, cash_eur, invested_eur, open_cnt = self._compute_equity_snapshot(conn, bot_id=bid)
-            self._record_daily_equity(conn, bot_id=bid)
+            today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+            existing_today = conn.execute(
+                "SELECT equity_eur FROM bot_equity_history WHERE bot_id = ? AND date = ? LIMIT 1",
+                (bid, today_str),
+            ).fetchone()
+            # Only write SQLite if today's point is missing or equity actually changed (keeps 30s polls read-only!)
+            if not existing_today or abs(float(existing_today["equity_eur"]) - equity_eur) >= 0.01:
+                self._record_daily_equity(conn, bot_id=bid)
 
             open_rows = [
                 dict(r)

@@ -27,6 +27,18 @@ def is_scan_running() -> bool:
     return _SCAN_IN_PROGRESS
 
 
+def _cache_has_requested_classes(cached_items: list[dict], asset_type: Optional[str]) -> bool:
+    """When asset_type is None ('all'), prevent a crypto-only bot scan from hiding all stocks in cache."""
+    if not cached_items:
+        return False
+    if asset_type is not None:
+        return True
+    present = {str(it.get("asset_type") or "stock") for it in cached_items}
+    wl = db.get_watchlist(asset_type=None, only_enabled=True)
+    expected = {str(w.get("asset_type") or "stock") for w in wl}
+    return expected.issubset(present)
+
+
 def run_sepa_vcp_scan(
     asset_type: Optional[str] = None,
     force_refresh: bool = False,
@@ -43,20 +55,21 @@ def run_sepa_vcp_scan(
 
     if not force_refresh:
         cached_items, latest_ts = db.load_scan_results(asset_type=asset_type)
-        if cached_items and latest_ts and (cache_only or (time.time() - latest_ts) < settings.cache_ttl_scan):
+        has_all_classes = _cache_has_requested_classes(cached_items, asset_type)
+        if cached_items and latest_ts and has_all_classes and (cache_only or (time.time() - latest_ts) < settings.cache_ttl_scan):
             if progress_callback:
                 progress_callback(len(cached_items), len(cached_items), "CACHE", "Resultados carregados da cache SQLite")
             return _format_scan_response(cached_items, latest_ts, warnings=[], from_cache=True)
         if cache_only:
-            resp = _format_scan_response([], None, warnings=[], from_cache=True)
-            resp["cache_empty"] = True
+            resp = _format_scan_response(cached_items if cached_items else [], latest_ts if cached_items else None, warnings=[], from_cache=True)
+            resp["cache_empty"] = not (cached_items and has_all_classes)
             return resp
 
     with _SCAN_LOCK:
         # Re-check cache after acquiring lock (e.g. if background startup warm-up just finished!)
         if not force_refresh:
             cached_items, latest_ts = db.load_scan_results(asset_type=asset_type)
-            if cached_items and latest_ts and (time.time() - latest_ts) < settings.cache_ttl_scan:
+            if cached_items and latest_ts and _cache_has_requested_classes(cached_items, asset_type) and (time.time() - latest_ts) < settings.cache_ttl_scan:
                 if progress_callback:
                     progress_callback(len(cached_items), len(cached_items), "CACHE", "Resultados prontos da cache SQLite")
                 return _format_scan_response(cached_items, latest_ts, warnings=[], from_cache=True)
@@ -327,6 +340,12 @@ def run_us_discovery_scan(
                         )
                         updated["trend_template"]["relative_strength"]["rs_rating"] = item["trend_template"]["relative_strength"]["rs_rating"]
                         updated["is_new_discovery"] = item.get("is_new_discovery", True)
+                        # Preserve valid TradingView name/sector if Yahoo fundamentals failed or came back blank
+                        m_prev = meta_map.get(t) or {}
+                        if not updated.get("name") or updated.get("name") == t:
+                            updated["name"] = item.get("name") or m_prev.get("name") or t
+                        if not updated.get("sector"):
+                            updated["sector"] = item.get("sector") or m_prev.get("sector")
                         item.update(updated)
                 except Exception:
                     pass

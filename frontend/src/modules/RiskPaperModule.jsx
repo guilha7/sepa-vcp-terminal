@@ -191,36 +191,52 @@ export function RiskPaperModule({
   }
 
   const handleMoveBreakeven = async (pos) => {
-    await api.movePositionBreakeven(pos.id)
-    setActionMsg({ type: 'success', text: `Stop de ${pos.ticker} movido para Breakeven (${formatPrice(pos.entry_price)}) — risco 0€!` })
-    loadPortfolio(false)
+    try {
+      await api.movePositionBreakeven(pos.id)
+      setActionMsg({ type: 'success', text: `Stop de ${pos.ticker} movido para Breakeven (${formatPrice(pos.entry_price)}) — risco 0€!` })
+      loadPortfolio(false)
+    } catch (err) {
+      setActionMsg({ type: 'danger', text: err.message || 'Erro ao mover stop para Breakeven.' })
+    }
   }
 
   const handleClosePosition = async (pos) => {
-    await api.closePaperPosition(pos.id, pos.current_price)
-    loadPortfolio(false)
+    try {
+      await api.closePaperPosition(pos.id, pos.current_price)
+      loadPortfolio(false)
+    } catch (err) {
+      setActionMsg({ type: 'danger', text: err.message || 'Erro ao fechar posição.' })
+    }
   }
 
   const handleDeletePosition = async (posId) => {
     if (!window.confirm('Eliminar permanentemente este registo do teu Diário de Paper Trading?')) return
-    await api.deletePaperPosition(posId)
-    loadPortfolio(false)
+    try {
+      await api.deletePaperPosition(posId)
+      loadPortfolio(false)
+    } catch (err) {
+      setActionMsg({ type: 'danger', text: err.message || 'Erro ao eliminar registo.' })
+    }
   }
 
   const handleSaveJournal = async (e) => {
     e.preventDefault()
     if (!editingJournal) return
-    await api.updatePositionJournal(editingJournal.id, {
-      setup_tag: editingJournal.setup_tag,
-      journal_emotion: editingJournal.journal_emotion,
-      journal_lesson: editingJournal.journal_lesson,
-      notes: editingJournal.notes,
-      auto_manage_2r: Boolean(editingJournal.auto_manage_2r),
-      trailing_stop_mode: editingJournal.trailing_stop_mode,
-    })
-    setEditingJournal(null)
-    setActionMsg({ type: 'success', text: 'Diário de trade atualizado em SQLite.' })
-    loadPortfolio(false)
+    try {
+      await api.updatePositionJournal(editingJournal.id, {
+        setup_tag: editingJournal.setup_tag,
+        journal_emotion: editingJournal.journal_emotion,
+        journal_lesson: editingJournal.journal_lesson,
+        notes: editingJournal.notes,
+        auto_manage_2r: Boolean(editingJournal.auto_manage_2r),
+        trailing_stop_mode: editingJournal.trailing_stop_mode,
+      })
+      setEditingJournal(null)
+      setActionMsg({ type: 'success', text: 'Diário de trade atualizado em SQLite.' })
+      loadPortfolio(false)
+    } catch (err) {
+      setActionMsg({ type: 'danger', text: err.message || 'Erro ao guardar diário de trade.' })
+    }
   }
 
   const m = portfolio?.metrics || {}

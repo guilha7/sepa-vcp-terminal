@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   AlertOctagon,
   AlertTriangle,
@@ -37,18 +37,22 @@ export function XRayModule({
   const [error, setError] = useState(null)
   const [inputVal, setInputVal] = useState(ticker || 'NVDA')
   const [detailTab, setDetailTab] = useState('ai_news') // ai_news | fundamentals | backtest
+  const reqIdRef = useRef(0)
 
   const loadXRay = async (tk, force = false) => {
+    const reqId = ++reqIdRef.current
     try {
       setLoading(true)
       setError(null)
       const res = await api.getXRay(tk, force)
+      if (reqId !== reqIdRef.current) return
       setData(res)
     } catch (err) {
+      if (reqId !== reqIdRef.current) return
       setError(err.message)
       setData(null)
     } finally {
-      setLoading(false)
+      if (reqId === reqIdRef.current) setLoading(false)
     }
   }
 

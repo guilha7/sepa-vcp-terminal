@@ -401,10 +401,14 @@ export function SettingsModule({
   }
 
   const handleClearGeminiKey = async () => {
-    const res = await api.saveSettings({ clear_gemini_key: true })
-    hydrate(res)
-    setFeedback({ type: 'success', text: 'Chave Gemini removida. O terminal voltou ao modo automático/local.' })
-    onSettingsSaved?.()
+    try {
+      const res = await api.saveSettings({ clear_gemini_key: true })
+      hydrate(res)
+      setFeedback({ type: 'success', text: 'Chave Gemini removida. O terminal voltou ao modo automático/local.' })
+      onSettingsSaved?.()
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Erro ao remover chave Gemini.' })
+    }
   }
 
   const handleTestAi = async () => {

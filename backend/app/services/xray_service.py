@@ -60,11 +60,14 @@ def _build_single_tf_series(df: pd.DataFrame, ma_windows: tuple[int, int, int]) 
             }
         )
         if pd.notna(row["ma1"]):
-            sma50_pts.append({"time": t, "value": round(float(row["ma1"]), 5)})
+            v1 = float(row["ma1"])
+            sma50_pts.append({"time": t, "value": round(v1, 10 if abs(v1) < 0.001 else (8 if abs(v1) < 0.1 else 5))})
         if pd.notna(row["ma2"]):
-            sma150_pts.append({"time": t, "value": round(float(row["ma2"]), 5)})
+            v2 = float(row["ma2"])
+            sma150_pts.append({"time": t, "value": round(v2, 10 if abs(v2) < 0.001 else (8 if abs(v2) < 0.1 else 5))})
         if pd.notna(row["ma3"]):
-            sma200_pts.append({"time": t, "value": round(float(row["ma3"]), 5)})
+            v3 = float(row["ma3"])
+            sma200_pts.append({"time": t, "value": round(v3, 10 if abs(v3) < 0.001 else (8 if abs(v3) < 0.1 else 5))})
 
     return {
         "candles": candles,
@@ -109,7 +112,8 @@ def build_chart_payload(
     rs_weekly, _, _ = compute_rs_line_series(weekly_df, weekly_bench)
 
     price = sepa["price"]
-    stop_6pct_line = round(price * 0.94, 5)
+    raw_stop_6 = price * 0.94
+    stop_6pct_line = round(raw_stop_6, 10 if abs(raw_stop_6) < 0.001 else (8 if abs(raw_stop_6) < 0.1 else 5))
     avwaps = compute_anchored_vwaps(df)
 
     return {

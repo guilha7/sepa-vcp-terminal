@@ -67,7 +67,6 @@ UNIVERSE_PACKS: dict[str, dict[str, Any]] = {
 
 PERSISTED_KEYS = {
     "ai_provider": str,
-    "gemini_api_key": str,
     "gemini_model": str,
     "ollama_base_url": str,
     "ollama_model": str,
@@ -83,6 +82,9 @@ PERSISTED_KEYS = {
     "scheduler_paper_minutes": int,
     "scheduler_scan_hours": int,
 }
+
+# Stored in a dedicated sensitive app_state key (automatically stripped from GitHub state-backup!)
+_GEMINI_KEY_STATE = "gemini_api_key_override"
 
 
 def _mask_secret(secret: str) -> str:
@@ -109,24 +111,31 @@ def _list_ollama_models() -> tuple[bool, list[str]]:
 
 
 def load_persisted_settings(database: Database = default_db) -> None:
-    """Loads persisted user overrides from SQLite app_state onto global settings at startup."""
+    """Loads persisted non-secret user overrides from SQLite app_state onto global settings at startup."""
     raw = database.get_state("user_settings_json")
-    if not raw:
-        return
-    try:
-        saved = json.loads(raw)
-        if not isinstance(saved, dict):
-            return
-        for k, caster in PERSISTED_KEYS.items():
-            if k in saved and saved[k] is not None:
-                val = saved[k]
-                if caster is bool:
-                    val = bool(val)
-                else:
-                    val = caster(val)
-                setattr(settings, k, val)
-    except Exception as exc:
-        logger.warning("Não foi possível carregar definições gravadas em SQLite: %s", exc)
+    if raw:
+        try:
+            saved = json.loads(raw)
+            if isinstance(saved, dict):
+                # Strip legacy plaintext gemini_api_key from user_settings_json if present
+                legacy_key = str(saved.pop("gemini_api_key", "") or "").strip()
+                if legacy_key and not database.get_state(_GEMINI_KEY_STATE):
+                    database.set_state(_GEMINI_KEY_STATE, legacy_key)
+                for k, caster in PERSISTED_KEYS.items():
+                    if k in saved and saved[k] is not None:
+                        val = saved[k]
+                        if caster is bool:
+                            val = bool(val)
+                        else:
+                            val = caster(val)
+                        setattr(settings, k, val)
+        except Exception as exc:
+            logger.warning("Não foi possível carregar definições gravadas em SQLite: %s", exc)
+
+    # Load dedicated secret key override ONLY if non-empty (NEVER wipe Render GEMINI_API_KEY env var with "")
+    secret_override = (database.get_state(_GEMINI_KEY_STATE) or "").strip()
+    if secret_override:
+        settings.gemini_api_key = secret_override
 
 
 def _persist_current_settings(database: Database = default_db) -> None:
@@ -198,12 +207,15 @@ def update_user_settings(
 
     if payload.get("clear_gemini_key"):
         settings.gemini_api_key = ""
+        database.set_state(_GEMINI_KEY_STATE, "")
 
     if "ai_provider" in payload and payload["ai_provider"] in ("auto", "gemini", "ollama", "none"):
         settings.ai_provider = payload["ai_provider"]
 
     if payload.get("gemini_api_key") is not None and str(payload["gemini_api_key"]).strip():
-        settings.gemini_api_key = str(payload["gemini_api_key"]).strip()
+        clean_key = str(payload["gemini_api_key"]).strip()
+        settings.gemini_api_key = clean_key
+        database.set_state(_GEMINI_KEY_STATE, clean_key)
 
     if payload.get("gemini_model"):
         settings.gemini_model = str(payload["gemini_model"]).strip()

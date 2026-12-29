@@ -7,13 +7,16 @@ from app.services.quant_signals import evaluate_multi_strategy_signals
 
 
 def _round_price(val: float) -> float:
-    if val >= 100:
+    av = abs(val)
+    if av >= 100:
         return round(val, 2)
-    if val >= 1:
+    if av >= 1:
         return round(val, 3)
-    if val >= 0.01:
+    if av >= 0.01:
         return round(val, 5)
-    return round(val, 7)
+    if av >= 0.0001:
+        return round(val, 8)
+    return round(val, 10)
 
 
 def compute_weighted_return(closes: pd.Series) -> Optional[float]:
@@ -613,8 +616,12 @@ def compute_trade_plan(
     stop_within_6pct = bool(0.3 <= real_stop_pct <= 6.0)
 
     if real_stop_pct <= max_stop_pct:
-        effective_stop_pct = max(real_stop_pct, 0.5)
-        effective_stop_price = real_stop_price
+        if real_stop_pct < 0.5:
+            effective_stop_pct = 0.5
+            effective_stop_price = entry_ref * (1.0 - 0.005)
+        else:
+            effective_stop_pct = real_stop_pct
+            effective_stop_price = real_stop_price
     else:
         effective_stop_pct = round(max_stop_pct, 2)
         effective_stop_price = entry_ref * (1.0 - effective_stop_pct / 100.0)

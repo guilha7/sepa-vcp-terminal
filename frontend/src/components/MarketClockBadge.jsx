@@ -9,10 +9,12 @@ const COLOR_STYLES = {
   slate: 'bg-slate-800/80 border-terminal-border text-slate-300',
 }
 
-export function MarketClockBadge({ clock, compact = false }) {
+export function MarketClockBadge({ clock, compact = false, showCountdown }) {
   if (!clock) return null
 
   const cls = COLOR_STYLES[clock.color] || COLOR_STYLES.slate
+  const displayFullCountdown = showCountdown !== undefined ? Boolean(showCountdown) && !compact : !compact
+  const displayCompactCountdown = showCountdown !== undefined ? Boolean(showCountdown) && compact : compact
   const tooltipLines = [
     clock.tooltip || '',
     `Nova Iorque: ${clock.ny_time} ${clock.ny_tz || 'ET'} • Lisboa: ${clock.lisbon_time} ${clock.lisbon_tz || 'WET'}`,
@@ -30,10 +32,10 @@ export function MarketClockBadge({ clock, compact = false }) {
       className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border font-mono text-[10px] font-semibold cursor-help transition ${cls}`}
     >
       <span className="truncate max-w-[260px] sm:max-w-none">{clock.badge_text}</span>
-      {!compact && clock.countdown_text && (
+      {displayFullCountdown && clock.countdown_text && (
         <span className="opacity-80 font-normal hidden md:inline">• {clock.countdown_text}</span>
       )}
-      {compact && clock.countdown_short && (
+      {displayCompactCountdown && clock.countdown_short && (
         <span className="opacity-80 font-normal hidden xl:inline">
           ({clock.next_regular_event === 'close' ? 'fecha' : 'abre'} {clock.countdown_short})
         </span>

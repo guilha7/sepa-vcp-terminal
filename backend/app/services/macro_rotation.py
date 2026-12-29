@@ -122,6 +122,7 @@ def compute_stockbee_breadth(extra_dfs: dict[str, pd.DataFrame]) -> dict[str, An
             stock_dfs[etf] = extra_dfs[etf]
 
     evaluated = 0
+    evaluated_200 = 0
     above_50 = 0
     above_200 = 0
     up_4_today = 0
@@ -139,8 +140,10 @@ def compute_stockbee_breadth(extra_dfs: dict[str, pd.DataFrame]) -> dict[str, An
         cur = closes[-1]
         if cur > float(np.mean(closes[-50:])):
             above_50 += 1
-        if n >= 200 and cur > float(np.mean(closes[-200:])):
-            above_200 += 1
+        if n >= 200:
+            evaluated_200 += 1
+            if cur > float(np.mean(closes[-200:])):
+                above_200 += 1
 
         # 4% Up / Down on rising volume today & last 5 sessions
         for k in range(1, min(6, n)):
@@ -160,7 +163,7 @@ def compute_stockbee_breadth(extra_dfs: dict[str, pd.DataFrame]) -> dict[str, An
                     down_4_today += 1
 
     pct_50 = round((above_50 / evaluated) * 100.0, 1) if evaluated > 0 else 50.0
-    pct_200 = round((above_200 / evaluated) * 100.0, 1) if evaluated > 0 else 50.0
+    pct_200 = round((above_200 / evaluated_200) * 100.0, 1) if evaluated_200 > 0 else pct_50
     ratio_5d = round(up_4_5d / max(down_4_5d, 1), 2)
 
     if pct_50 <= 20.0:
@@ -306,6 +309,8 @@ def compute_macro_and_rotation(force_refresh: bool = False) -> dict[str, Any]:
             tnx_snap["sma50"] = round(tnx_snap["sma50"] / 10.0, 3)
         if tnx_snap["sma200"]:
             tnx_snap["sma200"] = round(tnx_snap["sma200"] / 10.0, 3)
+        if tnx_snap.get("sparkline"):
+            tnx_snap["sparkline"] = [round(v / 10.0, 4) for v in tnx_snap["sparkline"]]
 
     score = 0.0
     max_possible = 0.0

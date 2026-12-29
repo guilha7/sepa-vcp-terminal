@@ -1,3 +1,4 @@
+import calendar
 import logging
 import re
 import time
@@ -103,7 +104,7 @@ def _fetch_rss(url: str, source_fallback: str, max_items: int = 12) -> tuple[lis
             pub_ts = time.time()
             if entry.get("published_parsed"):
                 try:
-                    pub_ts = datetime(*entry.published_parsed[:6]).timestamp()
+                    pub_ts = float(calendar.timegm(entry.published_parsed[:6]))
                 except Exception:
                     pass
 

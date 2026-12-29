@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 from app.config import PROJECT_ROOT
 from app.database import db
 from app.models import AlertChannelsUpdate, PriceAlertCreate
+from app.services.cloud_backup import cloud_backup_service
 from app.services.notifications import notification_service
 
 router = APIRouter(prefix="/api/alerts", tags=["Alertas & Notificações"])
@@ -33,6 +34,7 @@ def create_price_alert(payload: PriceAlertCreate):
         target_price=payload.target_price,
         notes=payload.notes,
     )
+    cloud_backup_service.schedule_sync(f"price_alert_create_{alert['ticker']}")
     return {"status": "created", "alert": alert}
 
 
@@ -41,6 +43,7 @@ def delete_price_alert(alert_id: int):
     ok = db.delete_price_alert(alert_id)
     if not ok:
         raise HTTPException(status_code=404, detail=f"Alerta de preço #{alert_id} não encontrado.")
+    cloud_backup_service.schedule_sync(f"price_alert_delete_{alert_id}")
     return {"status": "deleted", "id": alert_id}
 
 

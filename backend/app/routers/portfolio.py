@@ -133,7 +133,11 @@ def refresh_paper_positions(
         base_capital_eur=base_capital,
     )
     summary["owner_name"] = owner
-    summary["triggered_stops"] = upd["triggered_stops"]
-    summary["triggered_partials"] = upd["triggered_partials"]
+    summary["triggered_stops"] = [
+        s for s in upd["triggered_stops"] if (s.get("owner_name") or "Principal") == owner
+    ]
+    summary["triggered_partials"] = [
+        p for p in upd["triggered_partials"] if (p.get("owner_name") or "Principal") == owner
+    ]
     summary["warnings"] = list(dict.fromkeys((summary.get("warnings") or []) + upd["warnings"]))
     return summary

@@ -339,7 +339,8 @@ class PaperTradingService:
             open_positions = [dict(r) for r in open_rows]
 
         price_cache: dict[str, float] = dict(price_overrides or {})
-        sma_cache: dict[str, float] = dict(sma_overrides or {})
+        raw_sma_overrides: dict[str, float] = dict(sma_overrides or {})
+        sma_cache: dict[tuple[str, str], float] = {}
 
         for pos in open_positions:
             t = pos["ticker"]
@@ -349,11 +350,15 @@ class PaperTradingService:
                 if px is not None:
                     price_cache[t] = px
             tmode = pos.get("trailing_stop_mode") or "NONE"
-            if tmode in ("SMA10", "SMA21", "SMA50") and t not in sma_cache:
-                win = 10 if tmode == "SMA10" else (21 if tmode == "SMA21" else 50)
-                sma_val = self._get_trailing_sma(t, win)
-                if sma_val is not None:
-                    sma_cache[t] = sma_val
+            skey = (t, tmode)
+            if tmode in ("SMA10", "SMA21", "SMA50") and skey not in sma_cache:
+                if t in raw_sma_overrides:
+                    sma_cache[skey] = float(raw_sma_overrides[t])
+                else:
+                    win = 10 if tmode == "SMA10" else (21 if tmode == "SMA21" else 50)
+                    sma_val = self._get_trailing_sma(t, win)
+                    if sma_val is not None:
+                        sma_cache[skey] = sma_val
 
         with self.db.connect() as conn:
             for pos in open_positions:
@@ -387,6 +392,7 @@ class PaperTradingService:
                     triggered_partials.append(
                         {
                             "id": pos["id"],
+                            "owner_name": pos.get("owner_name") or "Principal",
                             "ticker": t,
                             "price": live_px,
                             "booked_eur": booked_eur,
@@ -406,8 +412,9 @@ class PaperTradingService:
                     )
 
                 # 2. Trailing Stop by SMA10 / SMA21 / SMA50 (only ratchets stop UPWARD while in profit)
-                if tmode in ("SMA10", "SMA21", "SMA50") and t in sma_cache and live_px > entry:
-                    sma_val = float(sma_cache[t])
+                skey = (t, tmode)
+                if tmode in ("SMA10", "SMA21", "SMA50") and skey in sma_cache and live_px > entry:
+                    sma_val = float(sma_cache[skey])
                     if sma_val > stop_px and sma_val < live_px:
                         stop_px = round(sma_val, 6)
                         if stop_px >= entry:
@@ -438,6 +445,7 @@ class PaperTradingService:
                     triggered_stops.append(
                         {
                             "id": pos["id"],
+                            "owner_name": pos.get("owner_name") or "Principal",
                             "ticker": t,
                             "stop_loss_price": stop_px,
                             "triggered_price": live_px,

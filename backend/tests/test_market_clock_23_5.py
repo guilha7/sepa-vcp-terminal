@@ -299,7 +299,7 @@ def test_yfinance_calls_explicitly_set_prepost_false(monkeypatch):
     monkeypatch.setattr("app.services.market_data.yf.download", _fake_download)
 
     _fetch_yfinance_single("NVDA", period="1mo")
-    get_batch_ohlcv(["NVDA"], period="1mo", force_refresh=True)
+    get_batch_ohlcv(["NVDA", "MSFT"], period="1mo", force_refresh=True)
 
-    assert history_kwargs and history_kwargs[0].get("prepost") is False
+    assert history_kwargs and all(k.get("prepost") is False for k in history_kwargs)
     assert download_kwargs and download_kwargs[0].get("prepost") is False

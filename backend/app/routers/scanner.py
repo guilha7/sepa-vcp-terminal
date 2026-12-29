@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 
 from app.database import db
 from app.models import WatchlistItemCreate
+from app.services.cloud_backup import cloud_backup_service
 from app.services.market_data import is_crypto_ticker, normalize_ticker
 from app.services.scanner_service import is_scan_running, run_sepa_vcp_scan, run_us_discovery_scan
 from app.services.us_discovery import list_us_discovery_presets
@@ -193,6 +194,7 @@ def add_watchlist_item(payload: WatchlistItemCreate):
     norm = normalize_ticker(payload.ticker)
     atype = "crypto" if (payload.asset_type == "crypto" or is_crypto_ticker(norm)) else "stock"
     db.upsert_watchlist_ticker(norm, atype, enabled=True)
+    cloud_backup_service.schedule_sync(f"watchlist_add_{norm}")
     return {"status": "ok", "ticker": norm, "asset_type": atype}
 
 
@@ -204,4 +206,5 @@ def remove_watchlist_item(ticker: str):
         deleted = db.delete_watchlist_ticker(ticker.strip().upper())
     if not deleted:
         raise HTTPException(status_code=404, detail=f"Ticker {ticker} não encontrado na watchlist.")
+    cloud_backup_service.schedule_sync(f"watchlist_remove_{norm}")
     return {"status": "deleted", "ticker": norm}

@@ -120,12 +120,25 @@ export function CandlestickChart({ chartData, ticker, compact = false, strategy 
       },
     })
 
+    const lastCandlePx = Math.abs(Number(activeSeries.candles[activeSeries.candles.length - 1]?.close || 1))
+    const pricePrecision =
+      lastCandlePx > 0 && lastCandlePx < 0.0001
+        ? 8
+        : lastCandlePx > 0 && lastCandlePx < 0.01
+          ? 6
+          : lastCandlePx > 0 && lastCandlePx < 1
+            ? 4
+            : 2
+    const priceMinMove = Number((10 ** -pricePrecision).toFixed(pricePrecision))
+    const dynPriceFormat = { type: 'price', precision: pricePrecision, minMove: priceMinMove }
+
     const candleSeries = chart.addCandlestickSeries({
       upColor: '#10b981',
       downColor: '#ef4444',
       borderVisible: false,
       wickUpColor: '#10b981',
       wickDownColor: '#ef4444',
+      priceFormat: dynPriceFormat,
     })
     candleSeries.setData(activeSeries.candles)
 
@@ -147,6 +160,7 @@ export function CandlestickChart({ chartData, ticker, compact = false, strategy 
         priceLineVisible: false,
         lastValueVisible: true,
         title: maLabels[0],
+        priceFormat: dynPriceFormat,
       })
       s50.setData(activeSeries.sma50)
     }
@@ -158,6 +172,7 @@ export function CandlestickChart({ chartData, ticker, compact = false, strategy 
         priceLineVisible: false,
         lastValueVisible: true,
         title: maLabels[1],
+        priceFormat: dynPriceFormat,
       })
       s150.setData(activeSeries.sma150)
     }
@@ -169,6 +184,7 @@ export function CandlestickChart({ chartData, ticker, compact = false, strategy 
         priceLineVisible: false,
         lastValueVisible: true,
         title: maLabels[2],
+        priceFormat: dynPriceFormat,
       })
       s200.setData(activeSeries.sma200)
     }
@@ -183,6 +199,7 @@ export function CandlestickChart({ chartData, ticker, compact = false, strategy 
           priceLineVisible: false,
           lastValueVisible: true,
           title: 'AVWAP Low',
+          priceFormat: dynPriceFormat,
         })
         avSwing.setData(chartData.avwap_swing_low)
       }
@@ -194,6 +211,7 @@ export function CandlestickChart({ chartData, ticker, compact = false, strategy 
           priceLineVisible: false,
           lastValueVisible: true,
           title: 'AVWAP YTD',
+          priceFormat: dynPriceFormat,
         })
         avYtd.setData(chartData.avwap_ytd)
       }

@@ -3,6 +3,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from app.database import db
+from app.services.cloud_backup import cloud_backup_service
 from app.services.settings_service import (
     apply_universe_pack,
     get_settings_overview,
@@ -50,7 +51,9 @@ def get_settings():
 @router.put("")
 def save_settings(payload: SettingsUpdateRequest):
     try:
-        return update_user_settings(payload.model_dump(exclude_none=True))
+        res = update_user_settings(payload.model_dump(exclude_none=True))
+        cloud_backup_service.schedule_sync("settings_update")
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -63,7 +66,9 @@ def test_ai():
 @router.post("/universe-pack")
 def apply_pack(payload: UniversePackRequest):
     try:
-        return apply_universe_pack(pack_id=payload.pack_id, mode=payload.mode)
+        res = apply_universe_pack(pack_id=payload.pack_id, mode=payload.mode)
+        cloud_backup_service.schedule_sync(f"universe_pack_{payload.pack_id}")
+        return res
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 

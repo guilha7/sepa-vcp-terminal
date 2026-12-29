@@ -1,6 +1,7 @@
-import React from 'react'
+import React, { useId } from 'react'
 
 export function EquityCurveChart({ points = [] }) {
+  const gradId = useId()
   if (!points || points.length < 2) {
     return (
       <div className="h-44 flex items-center justify-center text-xs text-slate-500 border border-dashed border-terminal-border rounded-lg">
@@ -34,12 +35,12 @@ export function EquityCurveChart({ points = [] }) {
     <div className="w-full overflow-x-auto">
       <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-44">
         <defs>
-          <linearGradient id="eqGrad" x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={strokeColor} stopOpacity="0.32" />
             <stop offset="100%" stopColor={strokeColor} stopOpacity="0.02" />
           </linearGradient>
         </defs>
-        <path d={areaD} fill="url(#eqGrad)" />
+        <path d={areaD} fill={`url(#${gradId})`} />
         <path d={pathD} fill="none" stroke={strokeColor} strokeWidth="2.5" strokeLinejoin="round" />
         {coords.map((c, idx) => (
           <g key={idx}>

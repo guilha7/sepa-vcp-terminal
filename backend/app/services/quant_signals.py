@@ -439,7 +439,9 @@ def detect_high_tight_flag(df: pd.DataFrame, asset_type: str = "stock") -> dict[
 def detect_three_weeks_tight(df: pd.DataFrame, asset_type: str = "stock") -> dict[str, Any]:
     """
     William O'Neil 3 Weeks Tight (3WT):
-    - 3 consecutive weekly closes within <= 1.8% (stocks) or <= 3.8% (crypto)
+    - 3 consecutive weekly closes within <= 1.8% (stocks) or <= 3.8% (crypto).
+    - Also evaluates the 3 COMPLETED prior weeks (weekly_closes[-4:-1]) when the current incomplete
+      week is actively breaking out above that tight range (preventing self-destruction on breakout day!).
     """
     if len(df) < 30:
         return {"detected": False, "spread_pct": None}
@@ -451,13 +453,26 @@ def detect_three_weeks_tight(df: pd.DataFrame, asset_type: str = "stock") -> dic
     if len(weekly_closes) < 4:
         return {"detected": False, "spread_pct": None}
 
+    thresh = 1.8 if asset_type == "stock" else 3.8
+
+    # Window 1: latest 3 weekly closes (pre-breakout / Friday close tight)
     last3 = weekly_closes.iloc[-3:].values
     max_c, min_c = float(np.max(last3)), float(np.min(last3))
-    spread = ((max_c - min_c) / max_c * 100.0) if max_c > 0 else 100.0
-    thresh = 1.8 if asset_type == "stock" else 3.8
+    spread_cur = ((max_c - min_c) / max_c * 100.0) if max_c > 0 else 100.0
+
+    best_spread = spread_cur
+    # Window 2: 3 completed prior weeks if the latest week is holding/breaking out (never broken down!)
+    if len(weekly_closes) >= 4:
+        prev3 = weekly_closes.iloc[-4:-1].values
+        p_max, p_min = float(np.max(prev3)), float(np.min(prev3))
+        spread_prev = ((p_max - p_min) / p_max * 100.0) if p_max > 0 else 100.0
+        cur_close = float(weekly_closes.iloc[-1])
+        if spread_prev <= thresh and cur_close >= p_min * 0.985 and cur_close <= p_max * 1.08:
+            best_spread = min(best_spread, spread_prev)
+
     return {
-        "detected": bool(spread <= thresh),
-        "spread_pct": round(spread, 2),
+        "detected": bool(best_spread <= thresh),
+        "spread_pct": round(best_spread, 2),
     }
 
 

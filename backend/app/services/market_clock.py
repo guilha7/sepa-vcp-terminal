@@ -243,9 +243,6 @@ def has_us_regular_closed_today(now: Optional[datetime] = None) -> bool:
 is_us_after_regular_close_today = has_us_regular_closed_today
 
 
-is_us_after_regular_close_today = has_us_regular_closed_today
-
-
 def is_first_us_hour(now: Optional[datetime] = None) -> bool:
     """True during the opening 65 minutes of US Regular Session (09:30–10:35 ET on trading days)."""
     ny = _to_ny(now)

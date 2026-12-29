@@ -342,6 +342,7 @@ export function ChartVisionModule({ onSimulateTrade }) {
                           onSimulateTrade({
                             ticker: result.ticker,
                             asset_type: result.ticker_context.sepa.asset_type,
+                            asset_currency: result.ticker_context.sepa.currency || 'USD',
                             entry_price: result.ticker_context.sepa.price,
                             stop_loss_pct: Math.min(plan?.max_stop_pct || 6.0, 6.0),
                             notes: `Análise Visão IA (${plan?.bias})`,

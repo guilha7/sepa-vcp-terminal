@@ -44,6 +44,20 @@ def _is_sensitive_state_key(key: str) -> bool:
     return any(frag in low for frag in SENSITIVE_APP_STATE_FRAGMENTS)
 
 
+def _sanitize_app_state_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Strip any nested secret keys (e.g. legacy gemini_api_key inside user_settings_json) before backup/restore."""
+    out = dict(row)
+    if str(out.get("key") or "") == "user_settings_json" and isinstance(out.get("value"), str):
+        try:
+            parsed = json.loads(out["value"])
+            if isinstance(parsed, dict):
+                cleaned = {k: v for k, v in parsed.items() if not _is_sensitive_state_key(str(k))}
+                out["value"] = json.dumps(cleaned)
+        except Exception:
+            pass
+    return out
+
+
 def _is_pytest_running() -> bool:
     return bool(os.environ.get("PYTEST_CURRENT_TEST") or "pytest" in sys.modules)
 
@@ -168,7 +182,9 @@ class GitHubCloudBackupService:
                 elif tbl == "app_state":
                     rows = conn.execute("SELECT * FROM app_state ORDER BY key ASC").fetchall()
                     tables_data[tbl] = [
-                        dict(r) for r in rows if not _is_sensitive_state_key(str(r["key"]))
+                        _sanitize_app_state_row(dict(r))
+                        for r in rows
+                        if not _is_sensitive_state_key(str(r["key"]))
                     ]
                 else:
                     rows = conn.execute(f"SELECT * FROM {tbl}").fetchall()
@@ -214,17 +230,23 @@ class GitHubCloudBackupService:
                         k = str(row.get("key") or "")
                         if not k or _is_sensitive_state_key(k):
                             continue
-                        cols = [c for c in row.keys() if c in live_col_set]
+                        safe_row = _sanitize_app_state_row(row)
+                        cols = [c for c in safe_row.keys() if c in live_col_set]
                         if not cols:
                             continue
                         placeholders = ", ".join("?" for _ in cols)
                         col_sql = ", ".join(cols)
                         conn.execute(
                             f"INSERT OR REPLACE INTO {tbl} ({col_sql}) VALUES ({placeholders})",
-                            [row[c] for c in cols],
+                            [safe_row[c] for c in cols],
                         )
                         cnt += 1
                     restored_counts[tbl] = cnt
+                    continue
+
+                # Protect default watchlist from being wiped if an older/empty snapshot carries watchlist=[]
+                if tbl == "watchlist" and len(rows) == 0:
+                    restored_counts[tbl] = 0
                     continue
 
                 # Replace table contents transactionally (upgrade legacy single-bot rows seamlessly to 'minervini')

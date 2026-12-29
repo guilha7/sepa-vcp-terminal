@@ -1400,7 +1400,8 @@ def _count_prior_squeeze_bars(df: pd.DataFrame) -> tuple[bool, int, float, bool]
                 prior_bars = cnt
                 break
 
-    return fired, prior_bars, round(mom_now, 4), mom_rising
+    mom_prec = 10 if abs(mom_now) < 0.001 else (6 if abs(mom_now) < 1.0 else 4)
+    return fired, prior_bars, round(mom_now, mom_prec), mom_rising
 
 
 def compute_weinstein_priority_score(

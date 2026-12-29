@@ -121,7 +121,9 @@ export function Layout({
               <span className={`w-2 h-2 rounded-full ${health ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'}`} />
               Estado API
             </span>
-            <span className="font-mono text-emerald-300 font-semibold">{health ? 'ONLINE' : 'OFFLINE'}</span>
+            <span className={`font-mono font-semibold ${health ? 'text-emerald-300' : 'text-rose-400'}`}>
+              {health ? 'ONLINE' : 'OFFLINE'}
+            </span>
           </div>
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5">
