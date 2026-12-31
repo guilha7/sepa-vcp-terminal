@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "exported_at_utc": "2026-12-30T23:56:47.311232+00:00",
-  "content_hash": "195b2850e94df8c86a71f0dc8928ecdf31fba1ea1c3698e0d06c9028571dc046",
+  "exported_at_utc": "2026-12-31T00:02:06.524756+00:00",
+  "content_hash": "52917ff3f20a1594ac3ffb3b48c552199b96f2ad3c30397ac8669e30bd2b9975",
   "tables": {
     "bot_config": [
       {
@@ -22,8 +22,8 @@
         "last_cycle_at": 1798674633.4169698,
         "last_stock_cycle_at": 1798663521.711813,
         "last_crypto_cycle_at": 1798674633.4169698,
-        "last_monitor_at": 1798674720.0073419,
-        "updated_at": 1798674720.0073419,
+        "last_monitor_at": 1798675320.007555,
+        "updated_at": 1798675320.007555,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -50,8 +50,8 @@
         "last_cycle_at": 1798674633.4169698,
         "last_stock_cycle_at": 1798663521.711813,
         "last_crypto_cycle_at": 1798674633.4169698,
-        "last_monitor_at": 1798674720.0073419,
-        "updated_at": 1798674720.0073419,
+        "last_monitor_at": 1798675320.007555,
+        "updated_at": 1798675320.007555,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -78,8 +78,8 @@
         "last_cycle_at": 1798674633.4169698,
         "last_stock_cycle_at": 1798663521.711813,
         "last_crypto_cycle_at": 1798674633.4169698,
-        "last_monitor_at": 1798674720.0073419,
-        "updated_at": 1798674720.0073419,
+        "last_monitor_at": 1798675320.007555,
+        "updated_at": 1798675320.007555,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -106,8 +106,8 @@
         "last_cycle_at": 1798674633.4169698,
         "last_stock_cycle_at": 1798663521.711813,
         "last_crypto_cycle_at": 1798674633.4169698,
-        "last_monitor_at": 1798674720.0073419,
-        "updated_at": 1798674720.0073419,
+        "last_monitor_at": 1798675320.007555,
+        "updated_at": 1798675320.007555,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -120,7 +120,7 @@
         "bot_id": "connors_rsi2",
         "enabled": 1,
         "initial_capital_eur": 1000.0,
-        "cash_eur": 2.49,
+        "cash_eur": 152.35,
         "max_positions": 7,
         "max_stop_pct": 12.0,
         "slippage_fee_pct": 0.15,
@@ -134,8 +134,8 @@
         "last_cycle_at": 1798674633.4169698,
         "last_stock_cycle_at": 1798663521.711813,
         "last_crypto_cycle_at": 1798674633.4169698,
-        "last_monitor_at": 1798674720.0073419,
-        "updated_at": 1798674720.0073419,
+        "last_monitor_at": 1798675320.007555,
+        "updated_at": 1798675320.007555,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -162,8 +162,8 @@
         "last_cycle_at": 1798674633.4169698,
         "last_stock_cycle_at": 1798663521.711813,
         "last_crypto_cycle_at": 1798674633.4169698,
-        "last_monitor_at": 1798674720.0073419,
-        "updated_at": 1798674720.0073419,
+        "last_monitor_at": 1798675320.007555,
+        "updated_at": 1798675320.007555,
         "rsi2_threshold": 10.0,
         "connors_pure_no_stop": 0,
         "max_hold_days": 0,
@@ -971,53 +971,6 @@
         "max_pyramid_units": 1,
         "entry_atr": 0.0,
         "last_add_price": 33.149648,
-        "donchian_system": 1
-      },
-      {
-        "id": 60,
-        "bot_id": "connors_rsi2",
-        "ticker": "PEPE-USD",
-        "asset_type": "crypto",
-        "setup_type": "RSI2_PANIC",
-        "currency": "USD",
-        "fx_rate_eurusd": 1.06803,
-        "entry_price": 3.7556e-06,
-        "raw_entry_price": 3.75e-06,
-        "entry_cost_eur": 140.7,
-        "fees_eur": 0.211,
-        "quantity": 40012733.251677,
-        "initial_quantity": 40012733.251677,
-        "allocated_eur": 140.7,
-        "initial_stop_price": 3.3049e-06,
-        "current_stop_price": 3.3049e-06,
-        "initial_risk_pct": 12.0,
-        "initial_risk_eur": 37.46,
-        "target_2r_price": 3.82e-06,
-        "current_price": 3.96e-06,
-        "partial_2r_taken": 0,
-        "partial_2r_price": null,
-        "partial_2r_pnl_eur": 0.0,
-        "partial_2r_proceeds_eur": 0.0,
-        "partial_2r_at": null,
-        "breakeven_price": 4e-06,
-        "trailing_ma_value": 3.82e-06,
-        "hold_8w_rule_active": 0,
-        "consecutive_ma_closes_below": 0,
-        "last_trailing_check_date": "",
-        "unrealized_pnl_eur": 7.44,
-        "unrealized_pnl_pct": 5.29,
-        "vcp_score": 44.0,
-        "priority_score": 66.35,
-        "sector": "Criptomoedas",
-        "macro_regime": "AMARELO",
-        "entry_reason": "Pânico RSI(2)=5.1 (<8), -1.5% abaixo SMA 5 (0.00000381) e +5.4% acima SMA 200 (0.00000356). Stop catástrofe 0.00000330 (-12.0%). Ranking 66.3/100.",
-        "entry_snapshot_json": "{\"bot_id\": \"connors_rsi2\", \"setup_type\": \"RSI2_PANIC\", \"ticker\": \"PEPE-USD\", \"asset_type\": \"crypto\", \"sector\": \"Criptomoedas\", \"sector_rank\": null, \"score\": 44.0, \"priority_score\": 66.35, \"priority_breakdown\": {\"rsi2_depth_pts\": 32.55, \"sma5_dist_pts\": 3.8, \"sma200_margin_pts\": 15.0, \"rs_liquidity_pts\": 15.0}, \"rsi2\": 5.08, \"rsi2_threshold\": 8.0, \"sma5\": 3.808e-06, \"sma200\": 3.5567e-06, \"dist_sma5_pct\": -1.52, \"dist_sma200_pct\": 5.43, \"ret_1d_pct\": -0.27, \"ret_2d_pct\": -0.27, \"ret_3d_pct\": -2.6, \"connors_pure_no_stop\": false, \"catastrophe_stop_pct\": 12.0, \"max_hold_days\": 0, \"rs_rating\": 99, \"vader_score\": 0.307, \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.307, \"positive\": 5, \"neutral\": 1, \"negative\": 2, \"total\": 8}, \"top_headlines\": [\"How Often Has Pepe Doubled After Losing More Than Half Its Value? - 24/7 Wall St.\", \"Prediction: What Would It Take for Trump\\u2019s Meme Coin to Return to $5? - 24/7 Wall St.\", \"We Asked 3 AI Models What 100 Million Shiba Inu or 80 Million Pepe Could Be Worth in 2030 - 24/7 Wall St.\"], \"macro_regime\": \"AMARELO\", \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
-        "opened_at": 1798508119.8178494,
-        "updated_at": 1798674720.0073419,
-        "pyramid_units": 1,
-        "max_pyramid_units": 1,
-        "entry_atr": 0.0,
-        "last_add_price": 3.7556e-06,
         "donchian_system": 1
       },
       {
@@ -2674,6 +2627,42 @@
         "opened_at": 1797357678.9476786,
         "closed_at": 1798664520.0069191,
         "pyramid_units": 1
+      },
+      {
+        "id": 43,
+        "bot_id": "connors_rsi2",
+        "ticker": "PEPE-USD",
+        "asset_type": "crypto",
+        "setup_type": "RSI2_PANIC",
+        "currency": "USD",
+        "fx_rate_eurusd": 1.06803,
+        "entry_price": 3.7556e-06,
+        "exit_price": 4e-06,
+        "initial_quantity": 40012733.251677,
+        "allocated_eur": 140.7,
+        "initial_stop_price": 3.3049e-06,
+        "initial_risk_pct": 12.0,
+        "target_2r_price": 3.824e-06,
+        "partial_2r_taken": 0,
+        "partial_2r_price": null,
+        "partial_2r_pnl_eur": 0.0,
+        "hold_8w_rule_active": 0,
+        "net_pnl_eur": 9.16,
+        "net_pnl_pct": 6.51,
+        "fees_eur": 0.211,
+        "r_multiple": 0.24,
+        "exit_type": "CONNORS_SMA5_EXIT",
+        "exit_reason": "Saída Clássica Connors: fecho diário (0.00000398) acima da SMA 5 (0.00000382) — 100% encerrado no ressalto.",
+        "duration_hours": 46.44,
+        "vcp_score": 44.0,
+        "priority_score": 66.35,
+        "sector": "Criptomoedas",
+        "macro_regime": "AMARELO",
+        "entry_reason": "Pânico RSI(2)=5.1 (<8), -1.5% abaixo SMA 5 (0.00000381) e +5.4% acima SMA 200 (0.00000356). Stop catástrofe 0.00000330 (-12.0%). Ranking 66.3/100.",
+        "entry_snapshot_json": "{\"bot_id\": \"connors_rsi2\", \"setup_type\": \"RSI2_PANIC\", \"ticker\": \"PEPE-USD\", \"asset_type\": \"crypto\", \"sector\": \"Criptomoedas\", \"sector_rank\": null, \"score\": 44.0, \"priority_score\": 66.35, \"priority_breakdown\": {\"rsi2_depth_pts\": 32.55, \"sma5_dist_pts\": 3.8, \"sma200_margin_pts\": 15.0, \"rs_liquidity_pts\": 15.0}, \"rsi2\": 5.08, \"rsi2_threshold\": 8.0, \"sma5\": 3.808e-06, \"sma200\": 3.5567e-06, \"dist_sma5_pct\": -1.52, \"dist_sma200_pct\": 5.43, \"ret_1d_pct\": -0.27, \"ret_2d_pct\": -0.27, \"ret_3d_pct\": -2.6, \"connors_pure_no_stop\": false, \"catastrophe_stop_pct\": 12.0, \"max_hold_days\": 0, \"rs_rating\": 99, \"vader_score\": 0.307, \"news_sentiment\": {\"overall\": \"Positivo\", \"average_score\": 0.307, \"positive\": 5, \"neutral\": 1, \"negative\": 2, \"total\": 8}, \"top_headlines\": [\"How Often Has Pepe Doubled After Losing More Than Half Its Value? - 24/7 Wall St.\", \"Prediction: What Would It Take for Trump\\u2019s Meme Coin to Return to $5? - 24/7 Wall St.\", \"We Asked 3 AI Models What 100 Million Shiba Inu or 80 Million Pepe Could Be Worth in 2030 - 24/7 Wall St.\"], \"macro_regime\": \"AMARELO\", \"earnings_next_date\": null, \"slippage_fee_pct\": 0.15}",
+        "opened_at": 1798508119.8178494,
+        "closed_at": 1798675320.007555,
+        "pyramid_units": 1
       }
     ],
     "bot_equity_history": [
@@ -4145,7 +4134,7 @@
         "invested_eur": 215.93,
         "open_positions": 3,
         "cumulative_pnl_eur": -7.6,
-        "updated_at": 1798674720.3181942
+        "updated_at": 1798675020.5825517
       },
       {
         "bot_id": "qullamaggie",
@@ -4155,7 +4144,7 @@
         "invested_eur": 112.32,
         "open_positions": 2,
         "cumulative_pnl_eur": -2.14,
-        "updated_at": 1798674720.318349
+        "updated_at": 1798675020.5827463
       },
       {
         "bot_id": "institucional",
@@ -4165,7 +4154,7 @@
         "invested_eur": 291.47,
         "open_positions": 5,
         "cumulative_pnl_eur": -6.44,
-        "updated_at": 1798674720.318506
+        "updated_at": 1798675020.5829415
       },
       {
         "bot_id": "weinstein_squeeze",
@@ -4175,17 +4164,17 @@
         "invested_eur": 0.0,
         "open_positions": 0,
         "cumulative_pnl_eur": -13.01,
-        "updated_at": 1798674720.3185694
+        "updated_at": 1798675020.5830302
       },
       {
         "bot_id": "connors_rsi2",
         "date": "2026-12-30",
-        "equity_eur": 979.15,
+        "equity_eur": 979.9,
         "cash_eur": 2.49,
-        "invested_eur": 976.66,
+        "invested_eur": 977.41,
         "open_positions": 7,
-        "cumulative_pnl_eur": -20.85,
-        "updated_at": 1798674720.3186953
+        "cumulative_pnl_eur": -20.1,
+        "updated_at": 1798675020.5831885
       },
       {
         "bot_id": "turtle_pyramid",
@@ -4195,25 +4184,70 @@
         "invested_eur": 1088.33,
         "open_positions": 4,
         "cumulative_pnl_eur": 88.33,
-        "updated_at": 1798674720.3187919
+        "updated_at": 1798675020.5833435
+      },
+      {
+        "bot_id": "minervini",
+        "date": "2026-12-31",
+        "equity_eur": 492.4,
+        "cash_eur": 276.47,
+        "invested_eur": 215.93,
+        "open_positions": 3,
+        "cumulative_pnl_eur": -7.6,
+        "updated_at": 1798675320.3221445
+      },
+      {
+        "bot_id": "qullamaggie",
+        "date": "2026-12-31",
+        "equity_eur": 497.86,
+        "cash_eur": 385.54,
+        "invested_eur": 112.32,
+        "open_positions": 2,
+        "cumulative_pnl_eur": -2.14,
+        "updated_at": 1798675320.3223064
+      },
+      {
+        "bot_id": "institucional",
+        "date": "2026-12-31",
+        "equity_eur": 493.56,
+        "cash_eur": 202.09,
+        "invested_eur": 291.47,
+        "open_positions": 5,
+        "cumulative_pnl_eur": -6.44,
+        "updated_at": 1798675320.3224595
+      },
+      {
+        "bot_id": "weinstein_squeeze",
+        "date": "2026-12-31",
+        "equity_eur": 486.99,
+        "cash_eur": 486.99,
+        "invested_eur": 0.0,
+        "open_positions": 0,
+        "cumulative_pnl_eur": -13.01,
+        "updated_at": 1798675320.322517
+      },
+      {
+        "bot_id": "connors_rsi2",
+        "date": "2026-12-31",
+        "equity_eur": 980.65,
+        "cash_eur": 152.35,
+        "invested_eur": 828.3,
+        "open_positions": 6,
+        "cumulative_pnl_eur": -19.35,
+        "updated_at": 1798675320.322621
+      },
+      {
+        "bot_id": "turtle_pyramid",
+        "date": "2026-12-31",
+        "equity_eur": 1088.33,
+        "cash_eur": 0.0,
+        "invested_eur": 1088.33,
+        "open_positions": 4,
+        "cumulative_pnl_eur": 88.33,
+        "updated_at": 1798675320.3227236
       }
     ],
     "bot_decision_log": [
-      {
-        "id": 34070,
-        "bot_id": "institucional",
-        "ticker": "CRWD",
-        "asset_type": "stock",
-        "decision": "REJECTED",
-        "reason": "Volume Rating insuficiente (C) — sem acumulação institucional.",
-        "macro_regime": "VERMELHO",
-        "price": 274.51,
-        "pivot_price": 278.37,
-        "technical_stop_pct": null,
-        "vcp_score": 83.0,
-        "details_json": "{}",
-        "created_at": 1798657297.2278566
-      },
       {
         "id": 34071,
         "bot_id": "institucional",
@@ -16198,6 +16232,21 @@
         "vcp_score": 58.0,
         "details_json": "{}",
         "created_at": 1798674638.7223542
+      },
+      {
+        "id": 34870,
+        "bot_id": "connors_rsi2",
+        "ticker": "PEPE-USD",
+        "asset_type": "crypto",
+        "decision": "EXECUTED_SELL",
+        "reason": "[CONNORS_SMA5_EXIT] Saída Clássica Connors: fecho diário (0.00000398) acima da SMA 5 (0.00000382) — 100% encerrado no ressalto. Resultado líquido: +9.16€ (+6.51%).",
+        "macro_regime": "AMARELO",
+        "price": 4e-06,
+        "pivot_price": null,
+        "technical_stop_pct": 12.0,
+        "vcp_score": 44.0,
+        "details_json": "{\"exit_type\": \"CONNORS_SMA5_EXIT\", \"net_pnl_eur\": 9.16, \"r_multiple\": 0.24, \"pyramid_units\": 1}",
+        "created_at": 1798675320.3216999
       }
     ],
     "paper_positions": [
